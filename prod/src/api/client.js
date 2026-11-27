@@ -380,4 +380,25 @@ export async function apiDeleteAdminNews(id) {
   });
 }
 
+export async function apiGetPageContent(pageKey) {
+  return request(`/api/content/${pageKey}`);
+}
+
+export async function apiGetAdminPageContent(pageKey) {
+  return request(`/api/admin/content/${pageKey}`);
+}
+
+export async function apiSaveAdminPageContent(pageKey, content) {
+  return request(`/api/admin/content/${pageKey}`, {
+    method: "PUT",
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function apiResetAdminPageContent(pageKey) {
+  return request(`/api/admin/content/${pageKey}/reset`, {
+    method: "POST",
+  });
+}
+
 

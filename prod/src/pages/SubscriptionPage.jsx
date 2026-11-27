@@ -1,15 +1,43 @@
 import React, { useEffect, useState } from "react";
-import { subscriptionItems } from "../data";
+import { mapSubscriptionSports } from "../data";
 import { HowToStartSection } from "../components/HowToStartSection";
 import { SubscriptionCard } from "../components/SubscriptionCard";
+import { apiGetPageContent } from "../api/client";
+import { cloneSubscriptionDefault } from "../content/defaults";
 
 export function SubscriptionPage() {
   const [displayedCount, setDisplayedCount] = useState(3);
   const [isMobile, setIsMobile] = useState(false);
+  const [content, setContent] = useState(cloneSubscriptionDefault);
+  const subscriptionItems = mapSubscriptionSports(content.sports);
   const totalSubscriptions = subscriptionItems.length;
   const visibleCount = isMobile ? Math.min(displayedCount, totalSubscriptions) : totalSubscriptions;
   const hasMore = isMobile && displayedCount < totalSubscriptions;
   const containerClass = "w-full max-w-[1868px] px-[24px] mx-auto";
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGetPageContent("subscription")
+      .then((payload) => {
+        if (!cancelled && payload?.content) {
+          setContent({
+            ...cloneSubscriptionDefault(),
+            ...payload.content,
+            sports: payload.content.sports || cloneSubscriptionDefault().sports,
+            howToStart: {
+              ...cloneSubscriptionDefault().howToStart,
+              ...(payload.content.howToStart || {}),
+            },
+          });
+        }
+      })
+      .catch(() => {
+        /* keep defaults */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 767px)");
@@ -35,11 +63,11 @@ export function SubscriptionPage() {
     <>
       <section>
         <div className={containerClass}>
-          <h1 className="h2 text-center md:text-left">Оформить подписку</h1>
+          <h1 className="h2 text-center md:text-left">{content.title || "Оформить подписку"}</h1>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-[24px]">
-          {subscriptionItems.slice(0, visibleCount).map((item) => (
-            <SubscriptionCard key={item.id} item={item} />
-          ))}
+            {subscriptionItems.slice(0, visibleCount).map((item) => (
+              <SubscriptionCard key={item.id} item={item} />
+            ))}
           </div>
           {hasMore && (
             <div className="flex justify-center">
@@ -55,7 +83,7 @@ export function SubscriptionPage() {
         </div>
       </section>
 
-      <HowToStartSection />
+      <HowToStartSection content={content.howToStart} />
     </>
   );
 }

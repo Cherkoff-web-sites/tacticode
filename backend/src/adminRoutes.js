@@ -2,6 +2,8 @@ import express from "express";
 import { adminMiddleware, SUPER_ADMIN_ROLE } from "./authRoutes.js";
 import { pool, query } from "./db.js";
 import { normalizeNewsProps } from "./newsSeed.js";
+import { ALLOWED_PAGES, loadPageContent } from "./contentRoutes.js";
+import { getDefaultPageContent } from "./contentDefaults.js";
 
 const router = express.Router();
 
@@ -505,6 +507,83 @@ router.delete("/news/:id", adminMiddleware, async (req, res) => {
     return res.json({ ok: true });
   } catch (err) {
     console.error(`DELETE /api/admin/news/${req.params.id} error:`, err);
+    return res.status(500).json({ error: "Ошибка сервера" });
+  }
+});
+
+router.get("/content/:pageKey", adminMiddleware, async (req, res) => {
+  const pageKey = String(req.params.pageKey || "").trim();
+  if (!ALLOWED_PAGES.has(pageKey)) {
+    return res.status(404).json({ error: "Страница не найдена" });
+  }
+
+  try {
+    const payload = await loadPageContent(pageKey);
+    return res.json(payload);
+  } catch (err) {
+    console.error(`GET /api/admin/content/${pageKey} error:`, err);
+    return res.status(500).json({ error: "Ошибка сервера" });
+  }
+});
+
+router.put("/content/:pageKey", adminMiddleware, async (req, res) => {
+  const pageKey = String(req.params.pageKey || "").trim();
+  if (!ALLOWED_PAGES.has(pageKey)) {
+    return res.status(404).json({ error: "Страница не найдена" });
+  }
+
+  const content = req.body?.content;
+  if (!content || typeof content !== "object" || Array.isArray(content)) {
+    return res.status(400).json({ error: "Некорректный контент" });
+  }
+
+  try {
+    const result = await query(
+      `INSERT INTO site_pages (page_key, content, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (page_key)
+       DO UPDATE SET content = EXCLUDED.content, updated_at = NOW()
+       RETURNING page_key, content, updated_at`,
+      [pageKey, JSON.stringify(content)]
+    );
+
+    return res.json({
+      pageKey: result.rows[0].page_key,
+      content: result.rows[0].content,
+      updatedAt: result.rows[0].updated_at,
+      source: "db",
+    });
+  } catch (err) {
+    console.error(`PUT /api/admin/content/${pageKey} error:`, err);
+    return res.status(500).json({ error: "Ошибка сервера" });
+  }
+});
+
+router.post("/content/:pageKey/reset", adminMiddleware, async (req, res) => {
+  const pageKey = String(req.params.pageKey || "").trim();
+  if (!ALLOWED_PAGES.has(pageKey)) {
+    return res.status(404).json({ error: "Страница не найдена" });
+  }
+
+  const content = getDefaultPageContent(pageKey);
+  try {
+    const result = await query(
+      `INSERT INTO site_pages (page_key, content, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (page_key)
+       DO UPDATE SET content = EXCLUDED.content, updated_at = NOW()
+       RETURNING page_key, content, updated_at`,
+      [pageKey, JSON.stringify(content)]
+    );
+
+    return res.json({
+      pageKey: result.rows[0].page_key,
+      content: result.rows[0].content,
+      updatedAt: result.rows[0].updated_at,
+      source: "db",
+    });
+  } catch (err) {
+    console.error(`POST /api/admin/content/${pageKey}/reset error:`, err);
     return res.status(500).json({ error: "Ошибка сервера" });
   }
 });

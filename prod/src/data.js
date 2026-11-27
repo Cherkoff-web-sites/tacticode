@@ -36,6 +36,15 @@ export const newsItems = [
 /** false = цены скрыты (invisible, место в вёрстке сохраняется). Вернуть показ: true */
 export const SHOW_SUBSCRIPTION_PRICES = false;
 
+export const subscriptionImageById = {
+  football: footballImage,
+  basketball: basketballImage,
+  hockey: hockeyImage,
+  tennis: tennisImage,
+  volleyball: voleyballImage,
+  waterball: waterballImage,
+};
+
 export const subscriptionItems = [
   { id: "football", name: "Футбол ⚽", image: footballImage, locked: false },
   { id: "basketball", name: "Баскетбол 🏀", image: basketballImage, locked: true },
@@ -44,3 +53,12 @@ export const subscriptionItems = [
   { id: "volleyball", name: "Волейбол 🏐", image: voleyballImage, locked: true },
   { id: "waterball", name: "Водное поло 🤽", image: waterballImage, locked: true }
 ];
+
+export function mapSubscriptionSports(sports = []) {
+  const list = Array.isArray(sports) && sports.length > 0 ? sports : subscriptionItems;
+  return list.map((item) => ({
+    ...item,
+    image: subscriptionImageById[item.id] || item.image || footballImage,
+    locked: Boolean(item.locked),
+  }));
+}

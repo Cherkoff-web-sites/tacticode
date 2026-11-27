@@ -98,7 +98,7 @@ export function Header() {
               <NavLink to="/subscription" className={({ isActive }) => `${navLinkClass} ${isActive ? "!text-[#00459D] !font-bold" : ""}`}>Подписка</NavLink>
               <NavLink to="/contacts" className={({ isActive }) => `${navLinkClass} ${isActive ? "!text-[#00459D] !font-bold" : ""}`}>Контакты</NavLink>
               {isSuperAdmin && (
-                <NavLink to="/admin" className={({ isActive }) => `${navLinkClass} ${isActive ? "!text-[#00459D] !font-bold" : ""}`}>Админ</NavLink>
+                <NavLink to="/admin" className={({ isActive }) => `${navLinkClass} ${isActive || location.pathname.startsWith("/admin/") ? "!text-[#00459D] !font-bold" : ""}`}>Админ</NavLink>
               )}
             </nav>
 
@@ -191,7 +191,7 @@ export function Header() {
                   </li>
                   {isSuperAdmin && (
                     <li>
-                      <NavLink to="/admin" className={({ isActive }) => `${mobileMenuNavLinkClass} ${isActive ? "!text-[#00459D] !font-bold" : ""}`} onClick={closeMobileMenu}>Админ</NavLink>
+                      <NavLink to="/admin" className={({ isActive }) => `${mobileMenuNavLinkClass} ${isActive || location.pathname.startsWith("/admin/") ? "!text-[#00459D] !font-bold" : ""}`} onClick={closeMobileMenu}>Админ</NavLink>
                     </li>
                   )}
                 </ul>

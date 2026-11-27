@@ -160,4 +160,11 @@ CREATE TABLE IF NOT EXISTS news (
 CREATE INDEX IF NOT EXISTS idx_news_published_sort
   ON news(is_published, sort_order DESC, id DESC);
 
+-- Editable public pages content (subscription / contacts)
+CREATE TABLE IF NOT EXISTS site_pages (
+  page_key VARCHAR(64) PRIMARY KEY,
+  content JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 

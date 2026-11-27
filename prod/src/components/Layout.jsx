@@ -8,7 +8,7 @@ export function Layout() {
   const path = location.pathname;
   const isHome = path === "/";
   const isLk = path === "/lk";
-  const isAdmin = path === "/admin";
+  const isAdmin = path === "/admin" || path.startsWith("/admin/");
   const isContacts = path === "/contacts";
   const isDocuments = path === "/privacy" || path === "/terms";
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import BaseModal from "../components/BaseModal";
 import { useApp } from "../context/AppContext";
 import { subscriptionItems } from "../data";
@@ -9,6 +9,7 @@ import {
   apiGetAdminNews,
   apiUpdateAdminNews,
 } from "../api/client";
+import { AdminContentSection } from "./AdminContentSection";
 
 const secondButtonClass =
   "w-full md:w-auto md:self-start flex justify-center items-center px-[40px] py-[16px] rounded-full border-none text-[20px] leading-[1.25] font-light text-[#00459D] bg-[#F2F5FA] cursor-pointer transition-colors md:hover:bg-[#00459D] md:hover:text-white active:bg-[#003982] active:text-white";
@@ -186,6 +187,9 @@ function formatMembershipDuration(registeredAt) {
 
 export function AdminPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const sectionPath = location.pathname.replace(/^\/admin\/?/, "");
+  const section = sectionPath.split("/")[0] || "home";
   const {
     user,
     isAuthResolved,
@@ -379,11 +383,15 @@ export function AdminPage() {
       return;
     }
 
-    loadAdminUsers().catch((err) => {
-      setPageError(err?.message || "Не удалось загрузить пользователей");
-    });
-    loadAdminNews();
-  }, [isAuthResolved, user, navigate]);
+    if (section === "clients") {
+      loadAdminUsers().catch((err) => {
+        setPageError(err?.message || "Не удалось загрузить пользователей");
+      });
+    }
+    if (section === "news") {
+      loadAdminNews();
+    }
+  }, [isAuthResolved, user, navigate, section]);
 
   useEffect(() => {
     return () => {
@@ -616,9 +624,54 @@ export function AdminPage() {
     method: getMethodLabel(item.method),
   }));
 
+  if (section === "home") {
+    const homeCardClass =
+      "rounded-[20px] bg-white p-[24px] md:p-[32px] no-underline text-inherit transition-shadow md:hover:shadow-[0px_4px_25px_rgba(0,69,157,0.08)]";
+    return (
+      <section className="w-full">
+        <div className="mx-auto flex w-full max-w-[1868px] flex-col gap-[24px] px-[24px]">
+          <h1 className="m-0 text-[28px] leading-[1.2] font-bold text-[#1A1A1A] md:text-[40px]">
+            Админ-панель
+          </h1>
+          <div className="grid grid-cols-1 gap-[16px] md:grid-cols-3">
+            <Link to="/admin/clients" className={homeCardClass}>
+              <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">1. Управление клиентами</p>
+              <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
+                Аккаунты, устройства, подписки и коды
+              </p>
+            </Link>
+            <Link to="/admin/news" className={homeCardClass}>
+              <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">2. Управление новостями</p>
+              <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
+                Создание, редактирование и публикация новостей
+              </p>
+            </Link>
+            <Link to="/admin/content" className={homeCardClass}>
+              <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">3. Управление контентом</p>
+              <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
+                Страницы подписки и контактов
+              </p>
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (section === "content") {
+    return (
+      <section className="w-full">
+        <div className="mx-auto flex w-full max-w-[1868px] flex-col gap-[24px] px-[24px]">
+          <AdminContentSection />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="w-full">
       <div className="mx-auto flex w-full max-w-[1868px] flex-col gap-[24px] px-[24px]">
+        {section === "clients" && (
         <div className="grid grid-cols-1 gap-[16px] md:grid-cols-2 xl:grid-cols-5">
           <div className="rounded-[16px] bg-white p-[24px]">
             <p className={`${mainText} m-0 text-[#8D8D8D]`}>Пользователей</p>
@@ -651,17 +704,25 @@ export function AdminPage() {
             </p>
           </div>
         </div>
+        )}
 
-        {pageError && (
+        {pageError && section === "clients" && (
           <div className="rounded-[16px] bg-[#FFE3E3] p-[20px] text-[#FF383C]">
             <p className={`${mainText} m-0`}>{pageError}</p>
           </div>
         )}
 
+        {section === "news" && (
+        <>
         <div className="flex flex-col gap-[16px] md:flex-row md:items-center md:justify-between">
-          <h2 className="m-0 text-[24px] leading-[1.2] font-bold text-[#1A1A1A] md:text-[32px]">
-            Новости
-          </h2>
+          <div className="flex flex-col gap-[8px]">
+            <button type="button" className={secondButtonClass} onClick={() => navigate("/admin")}>
+              Назад
+            </button>
+            <h2 className="m-0 text-[24px] leading-[1.2] font-bold text-[#1A1A1A] md:text-[32px]">
+              Новости
+            </h2>
+          </div>
           <div className="flex flex-wrap gap-[12px]">
             <button type="button" className={secondButtonClass} onClick={loadAdminNews} disabled={newsLoading}>
               {newsLoading ? "Загрузка..." : "Обновить новости"}
@@ -773,11 +834,20 @@ export function AdminPage() {
             </button>
           </div>
         )}
+        </>
+        )}
 
+        {section === "clients" && (
+        <>
         <div className="flex items-center justify-between gap-[16px]">
-          <h2 className="m-0 text-[24px] leading-[1.2] font-bold text-[#1A1A1A] md:text-[32px]">
-            Аккаунты
-          </h2>
+          <div className="flex flex-col gap-[8px]">
+            <button type="button" className={secondButtonClass} onClick={() => navigate("/admin")}>
+              Назад
+            </button>
+            <h2 className="m-0 text-[24px] leading-[1.2] font-bold text-[#1A1A1A] md:text-[32px]">
+              Аккаунты
+            </h2>
+          </div>
           <button
             type="button"
             className={secondButtonClass}
@@ -1060,6 +1130,8 @@ export function AdminPage() {
             })
           )}
         </div>
+        </>
+        )}
       </div>
 
       <BaseModal

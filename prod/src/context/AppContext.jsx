@@ -157,7 +157,12 @@ export function AppProvider({ children }) {
   };
 
   useEffect(() => {
-    if (!isLoggedIn || !["/lk", "/admin"].includes(location.pathname)) return;
+    if (
+      !isLoggedIn ||
+      !(location.pathname === "/lk" || location.pathname === "/admin" || location.pathname.startsWith("/admin/"))
+    ) {
+      return;
+    }
 
     loadAuthorizedData({ includeUser: true }).catch((err) => {
       console.error("Failed to refresh LK data:", err);

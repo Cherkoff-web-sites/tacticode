@@ -25,7 +25,7 @@ export function App() {
             <Route path="privacy" element={<PrivacyPolicyPage />} />
             <Route path="terms" element={<UserAgreementPage />} />
             <Route path="lk" element={<LkPage />} />
-            <Route path="admin" element={<AdminPage />} />
+            <Route path="admin/*" element={<AdminPage />} />
           </Route>
         </Routes>
         <Modals />

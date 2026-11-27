@@ -7,6 +7,7 @@ import adminRoutes from "./adminRoutes.js";
 import deviceRoutes from "./deviceRoutes.js";
 import subscriptionRoutes from "./subscriptionRoutes.js";
 import newsRoutes from "./newsRoutes.js";
+import contentRoutes from "./contentRoutes.js";
 import { query } from "./db.js";
 import { getConfiguredSuperAdminEmails } from "./superAdminConfig.js";
 import { ensureNewsSeed } from "./newsSeed.js";
@@ -96,6 +97,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/devices", deviceRoutes);
 app.use("/api/subscriptions", subscriptionRoutes);
 app.use("/api/news", newsRoutes);
+app.use("/api/content", contentRoutes);
 
 // SPA fallback for direct navigation (e.g. /subscription)
 app.get("*", (req, res) => {
