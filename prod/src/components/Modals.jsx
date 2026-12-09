@@ -6,12 +6,15 @@ import BaseModal from "./BaseModal";
 import {
   apiAdminConfirmCode,
   apiConfirmLoginChange,
+  apiGetPageContent,
   apiPasswordRequestReset,
   apiPasswordReset,
   apiPasswordVerifyCode,
   apiRegisterConfirm,
   apiRegisterRequestCode,
+  resolvePublicUrl,
 } from "../api/client";
+import { cloneDownloadDefault } from "../content/defaults";
 
 const secondButtonClass =
   "w-full md:w-auto md:self-start flex justify-center items-center px-[40px] py-[16px] rounded-full border-none text-[20px] leading-[1.25] font-light text-[#00459D] bg-[#F2F5FA] cursor-pointer transition-colors md:hover:bg-[#00459D] md:hover:text-white active:bg-[#003982] active:text-white";
@@ -149,7 +152,7 @@ export function Modals() {
   const codeInputsRef = useRef([]);
   const [codeError, setCodeError] = useState("");
   const [codeLoading, setCodeLoading] = useState(false);
-
+  const [downloadContent, setDownloadContent] = useState(cloneDownloadDefault);
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const [restoreEmail, setRestoreEmail] = useState("");
   const [restoreEmailError, setRestoreEmailError] = useState("");
@@ -171,6 +174,28 @@ export function Modals() {
   const [registerError, setRegisterError] = useState("");
   const [registerLoading, setRegisterLoading] = useState(false);
   const [registerAgreeTerms, setRegisterAgreeTerms] = useState(false);
+
+  useEffect(() => {
+    if (!downloadModalOpen) return undefined;
+    let cancelled = false;
+    apiGetPageContent("download")
+      .then((payload) => {
+        if (cancelled || !payload?.content) return;
+        setDownloadContent({
+          ...cloneDownloadDefault(),
+          ...payload.content,
+          buttons: Array.isArray(payload.content.buttons)
+            ? payload.content.buttons
+            : cloneDownloadDefault().buttons,
+        });
+      })
+      .catch(() => {
+        /* keep defaults */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [downloadModalOpen]);
 
   const handleCodeChange = (index, value) => {
     const digit = value.replace(/\D/g, "").slice(-1);
@@ -724,45 +749,73 @@ export function Modals() {
       <BaseModal
         isOpen={downloadModalOpen}
         onClose={() => setDownloadModalOpen(false)}
-        title="Скачать Tacticode"
+        title={downloadContent.title || "Скачать Tacticode"}
       >
         <p className={`mb-[16px] md:mb-[24px] text-center text-[#1A1A1A] ${MODAL_TEXT_FONT}`}>
-          Удобно стройте тактику, стратегию, готовтесь к&nbsp;играм и&nbsp;тренировкам вместе с&nbsp;Tacticode
+          {downloadContent.description ||
+            "Удобно стройте тактику, стратегию, готовьтесь к играм и тренировкам вместе с Tacticode"}
         </p>
         <p className={`mb-[16px] text-center text-[#8D8D8D] ${MODAL_TEXT_FONT}`}>
-          Скачать для
+          {downloadContent.subtitle || "Скачать для"}
         </p>
-        <div className="flex flex-col gap-[16px] pb-[16px] md:pb-[24px]">
-          {["Windows 7", "Windows 10", "Windows 11"].map((label) => (
-            <button
-              key={label}
-              type="button"
-              className={`${secondButtonClass} w-full md:w-full`}
-              onClick={() => setDownloadModalOpen(false)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <svg className="w-full h-[2px] shrink-0" viewBox="0 0 425 2" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-          <rect width="425" height="2" rx="1" fill="url(#download-modal-divider)" />
-          <defs>
-            <linearGradient id="download-modal-divider" x1="0" y1="1" x2="425" y2="1" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#F2F5FA" stopOpacity="0.15" />
-              <stop offset="0.503748" stopColor="#F2F5FA" />
-              <stop offset="1" stopColor="#F2F5FA" stopOpacity="0.15" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <div className="flex flex-col gap-[16px] mt-[16px] md:mt-[24px]">
-          <button
-            type="button"
-            className={`${secondButtonClass} w-full md:w-full`}
-            onClick={() => setDownloadModalOpen(false)}
-          >
-            Mac OS
-          </button>
-        </div>
+        {(() => {
+          const buttons = Array.isArray(downloadContent.buttons) ? downloadContent.buttons : [];
+          const primaryButtons = buttons.filter((btn) => (btn.group || "primary") === "primary");
+          const secondaryButtons = buttons.filter((btn) => (btn.group || "primary") === "secondary");
+
+          const renderDownloadButton = (btn) => {
+            const hasFile = Boolean(btn.fileUrl);
+            return (
+              <button
+                key={btn.id || btn.label}
+                type="button"
+                className={`${secondButtonClass} w-full md:w-full ${hasFile ? "" : "opacity-50 cursor-not-allowed"}`}
+                disabled={!hasFile}
+                onClick={() => {
+                  if (!hasFile) return;
+                  const url = resolvePublicUrl(btn.fileUrl);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = btn.fileName || "";
+                  link.rel = "noopener";
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                  setDownloadModalOpen(false);
+                }}
+              >
+                {btn.label || "Скачать"}
+              </button>
+            );
+          };
+
+          return (
+            <>
+              <div className="flex flex-col gap-[16px] pb-[16px] md:pb-[24px]">
+                {primaryButtons.length > 0
+                  ? primaryButtons.map(renderDownloadButton)
+                  : null}
+              </div>
+              {secondaryButtons.length > 0 && (
+                <>
+                  <svg className="w-full h-[2px] shrink-0" viewBox="0 0 425 2" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+                    <rect width="425" height="2" rx="1" fill="url(#download-modal-divider)" />
+                    <defs>
+                      <linearGradient id="download-modal-divider" x1="0" y1="1" x2="425" y2="1" gradientUnits="userSpaceOnUse">
+                        <stop stopColor="#F2F5FA" stopOpacity="0.15" />
+                        <stop offset="0.503748" stopColor="#F2F5FA" />
+                        <stop offset="1" stopColor="#F2F5FA" stopOpacity="0.15" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                  <div className="flex flex-col gap-[16px] mt-[16px] md:mt-[24px]">
+                    {secondaryButtons.map(renderDownloadButton)}
+                  </div>
+                </>
+              )}
+            </>
+          );
+        })()}
       </BaseModal>
 
       {/* Новость */}

@@ -401,4 +401,52 @@ export async function apiResetAdminPageContent(pageKey) {
   });
 }
 
+export async function apiUploadDownloadFile(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const currentDeviceId = getCurrentDeviceId();
+  if (currentDeviceId) headers["X-Device-Id"] = currentDeviceId;
+
+  const res = await fetch(`${API_BASE_URL}/api/admin/content/download/upload`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+
+  let data = null;
+  const text = await res.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+
+  if (!res.ok) {
+    const message =
+      (data && data.error) ||
+      data?.message ||
+      `Ошибка загрузки файла (${res.status})`;
+    const error = new Error(message);
+    error.status = res.status;
+    error.payload = data;
+    throw error;
+  }
+
+  return data;
+}
+
+export function resolvePublicUrl(pathOrUrl) {
+  if (!pathOrUrl) return "";
+  if (/^https?:\/\//i.test(pathOrUrl) || pathOrUrl.startsWith("data:")) {
+    return pathOrUrl;
+  }
+  return `${API_BASE_URL}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`;
+}
+
 

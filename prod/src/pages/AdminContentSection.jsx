@@ -1,11 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   apiGetAdminPageContent,
   apiResetAdminPageContent,
   apiSaveAdminPageContent,
+  apiUploadDownloadFile,
 } from "../api/client";
-import { cloneContactsDefault, cloneSubscriptionDefault } from "../content/defaults";
+import {
+  cloneContactsDefault,
+  cloneDownloadDefault,
+  cloneSubscriptionDefault,
+} from "../content/defaults";
 
 const mainText = "text-[16px] md:text-[20px] leading-[1.25] font-light";
 const adminInputClass =
@@ -16,8 +21,208 @@ const secondButtonClass =
   "w-full md:w-auto md:self-start flex justify-center items-center px-[40px] py-[16px] rounded-full border-none text-[20px] leading-[1.25] font-light text-[#00459D] bg-[#F2F5FA] cursor-pointer transition-colors md:hover:bg-[#00459D] md:hover:text-white active:bg-[#003982] active:text-white";
 const primaryModalButtonClass =
   "w-full md:w-auto md:self-start flex justify-center items-center px-[40px] py-[16px] rounded-full border-none text-[20px] leading-[1.25] font-light text-white bg-[#00459D] cursor-pointer transition-colors md:hover:bg-[#F2F5FA] md:hover:text-[#00459D] active:bg-[#D9E3F1] active:text-[#00459D]";
+const smallActionButtonClass =
+  "inline-flex items-center justify-center rounded-full border-none px-[16px] py-[10px] text-[14px] md:text-[16px] leading-[1.25] font-light cursor-pointer transition-colors bg-[#F2F5FA] text-[#00459D] md:hover:bg-[#00459D] md:hover:text-white active:bg-[#003982] active:text-white";
 const cardClass =
   "rounded-[20px] bg-white p-[24px] md:p-[32px] cursor-pointer transition-shadow md:hover:shadow-[0px_4px_25px_rgba(0,69,157,0.08)]";
+
+function createDownloadButton(group = "primary") {
+  const id =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `btn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    id,
+    label: group === "secondary" ? "Новая кнопка" : "Windows",
+    group,
+    fileUrl: "",
+    fileName: "",
+  };
+}
+
+function normalizeDownloadContent(content) {
+  const base = cloneDownloadDefault();
+  return {
+    ...base,
+    ...(content || {}),
+    buttons: Array.isArray(content?.buttons) ? content.buttons : base.buttons,
+  };
+}
+
+function DownloadEditor({ form, setForm, onError }) {
+  const [uploadingId, setUploadingId] = useState(null);
+  const fileInputRefs = useRef({});
+
+  const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const updateButton = (id, patch) => {
+    setForm((prev) => ({
+      ...prev,
+      buttons: (prev.buttons || []).map((btn) => (btn.id === id ? { ...btn, ...patch } : btn)),
+    }));
+  };
+
+  const removeButton = (id) => {
+    setForm((prev) => ({
+      ...prev,
+      buttons: (prev.buttons || []).filter((btn) => btn.id !== id),
+    }));
+  };
+
+  const moveButton = (id, direction) => {
+    setForm((prev) => {
+      const buttons = [...(prev.buttons || [])];
+      const current = buttons.find((btn) => btn.id === id);
+      if (!current) return prev;
+      const group = current.group || "primary";
+      const groupIndexes = buttons
+        .map((btn, index) => ((btn.group || "primary") === group ? index : -1))
+        .filter((index) => index >= 0);
+      const position = groupIndexes.findIndex((index) => buttons[index].id === id);
+      const targetPosition = position + direction;
+      if (position < 0 || targetPosition < 0 || targetPosition >= groupIndexes.length) return prev;
+      const from = groupIndexes[position];
+      const to = groupIndexes[targetPosition];
+      const tmp = buttons[from];
+      buttons[from] = buttons[to];
+      buttons[to] = tmp;
+      return { ...prev, buttons };
+    });
+  };
+
+  const addButton = (group) => {
+    setForm((prev) => ({
+      ...prev,
+      buttons: [...(prev.buttons || []), createDownloadButton(group)],
+    }));
+  };
+
+  const handleUpload = async (buttonId, file) => {
+    if (!file) return;
+    setUploadingId(buttonId);
+    onError?.("");
+    try {
+      const uploaded = await apiUploadDownloadFile(file);
+      updateButton(buttonId, {
+        fileUrl: uploaded.fileUrl || "",
+        fileName: uploaded.fileName || file.name,
+      });
+    } catch (err) {
+      onError?.(err?.message || "Не удалось загрузить файл");
+    } finally {
+      setUploadingId(null);
+      if (fileInputRefs.current[buttonId]) {
+        fileInputRefs.current[buttonId].value = "";
+      }
+    }
+  };
+
+  const renderGroup = (group, title) => {
+    const buttons = (form.buttons || []).filter((btn) => (btn.group || "primary") === group);
+    return (
+      <div className="rounded-[16px] bg-[#F8F8F8] p-[20px]">
+        <div className="mb-[16px] flex flex-col gap-[12px] md:flex-row md:items-center md:justify-between">
+          <h3 className="m-0 text-[20px] font-bold text-[#1A1A1A]">{title}</h3>
+          <button type="button" className={smallActionButtonClass} onClick={() => addButton(group)}>
+            Добавить кнопку
+          </button>
+        </div>
+        <div className="flex flex-col gap-[12px]">
+          {buttons.length === 0 ? (
+            <p className={`${mainText} m-0 text-[#8D8D8D]`}>Кнопок пока нет</p>
+          ) : (
+            buttons.map((btn) => (
+              <div key={btn.id} className="flex flex-col gap-[12px] rounded-[12px] bg-white p-[16px]">
+                <input
+                  className={adminInputClass}
+                  value={btn.label || ""}
+                  placeholder="Текст кнопки"
+                  onChange={(e) => updateButton(btn.id, { label: e.target.value })}
+                />
+                <div className="flex flex-col gap-[8px] md:flex-row md:items-center md:justify-between">
+                  <p className={`${mainText} m-0 text-[#8D8D8D]`}>
+                    {btn.fileName
+                      ? `Файл: ${btn.fileName}`
+                      : "Файл не прикреплён — кнопка на сайте будет неактивна"}
+                  </p>
+                  <div className="flex flex-wrap gap-[8px]">
+                    <input
+                      ref={(el) => {
+                        fileInputRefs.current[btn.id] = el;
+                      }}
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => handleUpload(btn.id, e.target.files?.[0])}
+                    />
+                    <button
+                      type="button"
+                      className={smallActionButtonClass}
+                      disabled={uploadingId === btn.id}
+                      onClick={() => fileInputRefs.current[btn.id]?.click()}
+                    >
+                      {uploadingId === btn.id ? "Загружаем..." : btn.fileUrl ? "Заменить файл" : "Прикрепить файл"}
+                    </button>
+                    {btn.fileUrl && (
+                      <button
+                        type="button"
+                        className={smallActionButtonClass}
+                        onClick={() => updateButton(btn.id, { fileUrl: "", fileName: "" })}
+                      >
+                        Убрать файл
+                      </button>
+                    )}
+                    <button type="button" className={smallActionButtonClass} onClick={() => moveButton(btn.id, -1)}>
+                      ↑
+                    </button>
+                    <button type="button" className={smallActionButtonClass} onClick={() => moveButton(btn.id, 1)}>
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className={`${smallActionButtonClass} !bg-[#FFE3E3] !text-[#FF383C]`}
+                      onClick={() => removeButton(btn.id)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-[24px]">
+      <input
+        className={adminInputClass}
+        placeholder="Заголовок модалки"
+        value={form.title || ""}
+        onChange={(e) => setField("title", e.target.value)}
+      />
+      <textarea
+        className={adminTextareaClass}
+        placeholder="Описание"
+        value={form.description || ""}
+        onChange={(e) => setField("description", e.target.value)}
+      />
+      <input
+        className={adminInputClass}
+        placeholder="Подзаголовок над кнопками"
+        value={form.subtitle || ""}
+        onChange={(e) => setField("subtitle", e.target.value)}
+      />
+      {renderGroup("primary", "Верхний блок кнопок (до разделителя)")}
+      {renderGroup("secondary", "Нижний блок кнопок (после разделителя)")}
+      <p className={`${mainText} m-0 text-[#8D8D8D]`}>
+        Файлы сохраняются на сервере. После редеплоя без volume на Timeweb загруженные файлы могут пропасть —
+        тогда нужно прикрепить их снова. Тексты кнопок в БД сохраняются всегда.
+      </p>
+    </div>
+  );
+}
 
 function ContactsEditor({ form, setForm }) {
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -171,6 +376,8 @@ export function AdminContentSection() {
         if (cancelled) return;
         if (pageKey === "contacts") {
           setForm({ ...cloneContactsDefault(), ...(payload.content || {}) });
+        } else if (pageKey === "download") {
+          setForm(normalizeDownloadContent(payload.content));
         } else {
           setForm({
             ...cloneSubscriptionDefault(),
@@ -218,6 +425,8 @@ export function AdminContentSection() {
       const payload = await apiResetAdminPageContent(pageKey);
       if (pageKey === "contacts") {
         setForm({ ...cloneContactsDefault(), ...(payload.content || {}) });
+      } else if (pageKey === "download") {
+        setForm(normalizeDownloadContent(payload.content));
       } else {
         setForm({
           ...cloneSubscriptionDefault(),
@@ -248,7 +457,7 @@ export function AdminContentSection() {
             Назад
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-[16px] md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-[16px] md:grid-cols-2 xl:grid-cols-3">
           <Link to="/admin/content/subscription" className={`${cardClass} no-underline text-inherit`}>
             <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">Страница подписки</p>
             <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
@@ -261,6 +470,12 @@ export function AdminContentSection() {
               Текст, Telegram, email и подпись у QR
             </p>
           </Link>
+          <Link to="/admin/content/download" className={`${cardClass} no-underline text-inherit`}>
+            <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">Модалка «Скачать»</p>
+            <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
+              Кнопки Windows/Mac, тексты и файлы для скачивания
+            </p>
+          </Link>
         </div>
       </div>
     );
@@ -270,7 +485,11 @@ export function AdminContentSection() {
     <div className="flex flex-col gap-[24px]">
       <div className="flex flex-col gap-[12px] md:flex-row md:items-center md:justify-between">
         <h2 className="m-0 text-[24px] leading-[1.2] font-bold text-[#1A1A1A] md:text-[32px]">
-          {pageKey === "contacts" ? "Редактирование контактов" : "Редактирование подписки"}
+          {pageKey === "contacts"
+            ? "Редактирование контактов"
+            : pageKey === "download"
+              ? "Редактирование модалки «Скачать»"
+              : "Редактирование подписки"}
         </h2>
         <button type="button" className={secondButtonClass} onClick={() => navigate("/admin/content")}>
           Назад к контенту
@@ -293,6 +512,8 @@ export function AdminContentSection() {
           <p className={`${mainText} m-0 text-[#8D8D8D]`}>Загрузка...</p>
         ) : pageKey === "contacts" ? (
           <ContactsEditor form={form} setForm={setForm} />
+        ) : pageKey === "download" ? (
+          <DownloadEditor form={form} setForm={setForm} onError={setError} />
         ) : (
           <SubscriptionEditor form={form} setForm={setForm} />
         )}

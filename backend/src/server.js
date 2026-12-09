@@ -44,8 +44,12 @@ const dbDisabled = (process.env.DB_DISABLED || "").toLowerCase() === "true";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const staticDir = path.join(__dirname, "..", "public");
+const uploadsDir = path.join(__dirname, "..", "uploads");
+fs.mkdirSync(path.join(uploadsDir, "downloads"), { recursive: true });
+app.use("/uploads", express.static(uploadsDir));
 app.use(express.static(staticDir));
 console.log("Static files dir:", staticDir);
+console.log("Uploads dir:", uploadsDir);
 
 app.get("/api/health", (req, res) => {
   res.sendStatus(200);

@@ -4,6 +4,7 @@ import { pool, query } from "./db.js";
 import { normalizeNewsProps } from "./newsSeed.js";
 import { ALLOWED_PAGES, loadPageContent } from "./contentRoutes.js";
 import { getDefaultPageContent } from "./contentDefaults.js";
+import { downloadUpload, toPublicDownloadUrl } from "./uploadConfig.js";
 
 const router = express.Router();
 
@@ -510,6 +511,42 @@ router.delete("/news/:id", adminMiddleware, async (req, res) => {
     return res.status(500).json({ error: "Ошибка сервера" });
   }
 });
+
+router.post(
+  "/content/download/upload",
+  adminMiddleware,
+  (req, res, next) => {
+    downloadUpload.single("file")(req, res, (err) => {
+      if (err) {
+        console.error("POST /api/admin/content/download/upload multer error:", err);
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({ error: "Файл слишком большой (макс. 2 ГБ)" });
+        }
+        return res.status(400).json({ error: err.message || "Ошибка загрузки файла" });
+      }
+      return next();
+    });
+  },
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Файл не передан" });
+      }
+
+      const fileUrl = toPublicDownloadUrl(req.file.filename);
+      return res.status(201).json({
+        fileUrl,
+        fileName: req.file.originalname,
+        storedName: req.file.filename,
+        size: req.file.size,
+        mimeType: req.file.mimetype || null,
+      });
+    } catch (err) {
+      console.error("POST /api/admin/content/download/upload error:", err);
+      return res.status(500).json({ error: "Ошибка сервера" });
+    }
+  }
+);
 
 router.get("/content/:pageKey", adminMiddleware, async (req, res) => {
   const pageKey = String(req.params.pageKey || "").trim();

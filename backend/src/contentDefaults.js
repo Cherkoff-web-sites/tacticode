@@ -51,9 +51,47 @@ export const SUBSCRIPTION_DEFAULT = {
   },
 };
 
+export const DOWNLOAD_DEFAULT = {
+  title: "Скачать Tacticode",
+  description:
+    "Удобно стройте тактику, стратегию, готовьтесь к играм и тренировкам вместе с Tacticode",
+  subtitle: "Скачать для",
+  buttons: [
+    {
+      id: "win7",
+      label: "Windows 7",
+      group: "primary",
+      fileUrl: "",
+      fileName: "",
+    },
+    {
+      id: "win10",
+      label: "Windows 10",
+      group: "primary",
+      fileUrl: "",
+      fileName: "",
+    },
+    {
+      id: "win11",
+      label: "Windows 11",
+      group: "primary",
+      fileUrl: "",
+      fileName: "",
+    },
+    {
+      id: "macos",
+      label: "Mac OS",
+      group: "secondary",
+      fileUrl: "",
+      fileName: "",
+    },
+  ],
+};
+
 export const PAGE_DEFAULTS = {
   contacts: CONTACTS_DEFAULT,
   subscription: SUBSCRIPTION_DEFAULT,
+  download: DOWNLOAD_DEFAULT,
 };
 
 export function getDefaultPageContent(pageKey) {
