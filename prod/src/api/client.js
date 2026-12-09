@@ -401,44 +401,68 @@ export async function apiResetAdminPageContent(pageKey) {
   });
 }
 
-export async function apiUploadDownloadFile(file) {
+export function apiUploadDownloadFile(file, { onProgress } = {}) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const headers = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const currentDeviceId = getCurrentDeviceId();
-  if (currentDeviceId) headers["X-Device-Id"] = currentDeviceId;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/api/admin/content/download/upload`);
 
-  const res = await fetch(`${API_BASE_URL}/api/admin/content/download/upload`, {
-    method: "POST",
-    headers,
-    body: formData,
+    const token = getToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    const currentDeviceId = getCurrentDeviceId();
+    if (currentDeviceId) xhr.setRequestHeader("X-Device-Id", currentDeviceId);
+
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || typeof onProgress !== "function") return;
+      const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+      onProgress({
+        loaded: event.loaded,
+        total: event.total,
+        percent,
+      });
+    };
+
+    xhr.onload = () => {
+      let data = null;
+      const text = xhr.responseText || "";
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (typeof onProgress === "function") {
+          onProgress({ loaded: file.size, total: file.size, percent: 100 });
+        }
+        resolve(data);
+        return;
+      }
+
+      const message =
+        (data && data.error) ||
+        data?.message ||
+        `Ошибка загрузки файла (${xhr.status})`;
+      const error = new Error(message);
+      error.status = xhr.status;
+      error.payload = data;
+      reject(error);
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Не удалось загрузить файл (сеть)"));
+    };
+
+    xhr.onabort = () => {
+      reject(new Error("Загрузка отменена"));
+    };
+
+    xhr.send(formData);
   });
-
-  let data = null;
-  const text = await res.text();
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = text;
-    }
-  }
-
-  if (!res.ok) {
-    const message =
-      (data && data.error) ||
-      data?.message ||
-      `Ошибка загрузки файла (${res.status})`;
-    const error = new Error(message);
-    error.status = res.status;
-    error.payload = data;
-    throw error;
-  }
-
-  return data;
 }
 
 export function resolvePublicUrl(pathOrUrl) {

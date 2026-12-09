@@ -49,8 +49,17 @@ function normalizeDownloadContent(content) {
   };
 }
 
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value < 1024) return `${value} Б`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} КБ`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} МБ`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} ГБ`;
+}
+
 function DownloadEditor({ form, setForm, onError }) {
   const [uploadingId, setUploadingId] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState({});
   const fileInputRefs = useRef({});
 
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -67,6 +76,12 @@ function DownloadEditor({ form, setForm, onError }) {
       ...prev,
       buttons: (prev.buttons || []).filter((btn) => btn.id !== id),
     }));
+    setUploadProgress((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   };
 
   const moveButton = (id, direction) => {
@@ -100,15 +115,46 @@ function DownloadEditor({ form, setForm, onError }) {
   const handleUpload = async (buttonId, file) => {
     if (!file) return;
     setUploadingId(buttonId);
+    setUploadProgress((prev) => ({
+      ...prev,
+      [buttonId]: { percent: 0, loaded: 0, total: file.size, fileName: file.name },
+    }));
     onError?.("");
     try {
-      const uploaded = await apiUploadDownloadFile(file);
+      const uploaded = await apiUploadDownloadFile(file, {
+        onProgress: (progress) => {
+          setUploadProgress((prev) => ({
+            ...prev,
+            [buttonId]: {
+              percent: progress.percent,
+              loaded: progress.loaded,
+              total: progress.total || file.size,
+              fileName: file.name,
+            },
+          }));
+        },
+      });
       updateButton(buttonId, {
         fileUrl: uploaded.fileUrl || "",
         fileName: uploaded.fileName || file.name,
       });
+      setUploadProgress((prev) => ({
+        ...prev,
+        [buttonId]: {
+          percent: 100,
+          loaded: file.size,
+          total: file.size,
+          fileName: uploaded.fileName || file.name,
+          done: true,
+        },
+      }));
     } catch (err) {
       onError?.(err?.message || "Не удалось загрузить файл");
+      setUploadProgress((prev) => {
+        const next = { ...prev };
+        delete next[buttonId];
+        return next;
+      });
     } finally {
       setUploadingId(null);
       if (fileInputRefs.current[buttonId]) {
@@ -131,63 +177,100 @@ function DownloadEditor({ form, setForm, onError }) {
           {buttons.length === 0 ? (
             <p className={`${mainText} m-0 text-[#8D8D8D]`}>Кнопок пока нет</p>
           ) : (
-            buttons.map((btn) => (
-              <div key={btn.id} className="flex flex-col gap-[12px] rounded-[12px] bg-white p-[16px]">
-                <input
-                  className={adminInputClass}
-                  value={btn.label || ""}
-                  placeholder="Текст кнопки"
-                  onChange={(e) => updateButton(btn.id, { label: e.target.value })}
-                />
-                <div className="flex flex-col gap-[8px] md:flex-row md:items-center md:justify-between">
-                  <p className={`${mainText} m-0 text-[#8D8D8D]`}>
-                    {btn.fileName
-                      ? `Файл: ${btn.fileName}`
-                      : "Файл не прикреплён — кнопка на сайте будет неактивна"}
-                  </p>
-                  <div className="flex flex-wrap gap-[8px]">
-                    <input
-                      ref={(el) => {
-                        fileInputRefs.current[btn.id] = el;
-                      }}
-                      type="file"
-                      className="hidden"
-                      onChange={(e) => handleUpload(btn.id, e.target.files?.[0])}
-                    />
-                    <button
-                      type="button"
-                      className={smallActionButtonClass}
-                      disabled={uploadingId === btn.id}
-                      onClick={() => fileInputRefs.current[btn.id]?.click()}
-                    >
-                      {uploadingId === btn.id ? "Загружаем..." : btn.fileUrl ? "Заменить файл" : "Прикрепить файл"}
-                    </button>
-                    {btn.fileUrl && (
+            buttons.map((btn) => {
+              const progress = uploadProgress[btn.id];
+              const isUploading = uploadingId === btn.id;
+              return (
+                <div key={btn.id} className="flex flex-col gap-[12px] rounded-[12px] bg-white p-[16px]">
+                  <input
+                    className={adminInputClass}
+                    value={btn.label || ""}
+                    placeholder="Текст кнопки"
+                    onChange={(e) => updateButton(btn.id, { label: e.target.value })}
+                  />
+                  <div className="flex flex-col gap-[8px] md:flex-row md:items-center md:justify-between">
+                    <p className={`${mainText} m-0 text-[#8D8D8D]`}>
+                      {btn.fileName
+                        ? `Файл: ${btn.fileName}`
+                        : "Файл не прикреплён — кнопка на сайте будет неактивна"}
+                    </p>
+                    <div className="flex flex-wrap gap-[8px]">
+                      <input
+                        ref={(el) => {
+                          fileInputRefs.current[btn.id] = el;
+                        }}
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => handleUpload(btn.id, e.target.files?.[0])}
+                      />
                       <button
                         type="button"
                         className={smallActionButtonClass}
-                        onClick={() => updateButton(btn.id, { fileUrl: "", fileName: "" })}
+                        disabled={Boolean(uploadingId)}
+                        onClick={() => fileInputRefs.current[btn.id]?.click()}
                       >
-                        Убрать файл
+                        {isUploading
+                          ? `Загружаем ${progress?.percent ?? 0}%`
+                          : btn.fileUrl
+                            ? "Заменить файл"
+                            : "Прикрепить файл"}
                       </button>
-                    )}
-                    <button type="button" className={smallActionButtonClass} onClick={() => moveButton(btn.id, -1)}>
-                      ↑
-                    </button>
-                    <button type="button" className={smallActionButtonClass} onClick={() => moveButton(btn.id, 1)}>
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className={`${smallActionButtonClass} !bg-[#FFE3E3] !text-[#FF383C]`}
-                      onClick={() => removeButton(btn.id)}
-                    >
-                      Удалить
-                    </button>
+                      {btn.fileUrl && !isUploading && (
+                        <button
+                          type="button"
+                          className={smallActionButtonClass}
+                          disabled={Boolean(uploadingId)}
+                          onClick={() => updateButton(btn.id, { fileUrl: "", fileName: "" })}
+                        >
+                          Убрать файл
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={smallActionButtonClass}
+                        disabled={Boolean(uploadingId)}
+                        onClick={() => moveButton(btn.id, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className={smallActionButtonClass}
+                        disabled={Boolean(uploadingId)}
+                        onClick={() => moveButton(btn.id, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className={`${smallActionButtonClass} !bg-[#FFE3E3] !text-[#FF383C]`}
+                        disabled={Boolean(uploadingId)}
+                        onClick={() => removeButton(btn.id)}
+                      >
+                        Удалить
+                      </button>
+                    </div>
                   </div>
+                  {progress && (
+                    <div className="flex flex-col gap-[8px]">
+                      <div className="h-[10px] w-full overflow-hidden rounded-full bg-[#F2F5FA]">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-150 ${
+                            progress.done ? "bg-[#2E7D32]" : "bg-[#00459D]"
+                          }`}
+                          style={{ width: `${Math.max(0, Math.min(100, progress.percent || 0))}%` }}
+                        />
+                      </div>
+                      <p className={`${mainText} m-0 text-[#8D8D8D]`}>
+                        {progress.done
+                          ? `Готово: ${progress.fileName || btn.fileName || "файл"} (${formatBytes(progress.total)})`
+                          : `Загрузка: ${progress.percent || 0}% · ${formatBytes(progress.loaded)} / ${formatBytes(progress.total)}`}
+                      </p>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
