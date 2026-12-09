@@ -88,10 +88,17 @@ export const DOWNLOAD_DEFAULT = {
   ],
 };
 
+/** Длительности планов для НОВЫХ оформлений. Уже активные подписки не меняются. */
+export const SUBSCRIPTION_DURATIONS_DEFAULT = {
+  month: { value: 7, unit: "minutes" },
+  year: { value: 60, unit: "minutes" },
+};
+
 export const PAGE_DEFAULTS = {
   contacts: CONTACTS_DEFAULT,
   subscription: SUBSCRIPTION_DEFAULT,
   download: DOWNLOAD_DEFAULT,
+  subscription_durations: SUBSCRIPTION_DURATIONS_DEFAULT,
 };
 
 export function getDefaultPageContent(pageKey) {

@@ -1,13 +1,9 @@
 import express from "express";
 import { query } from "./db.js";
 import { authMiddleware } from "./authRoutes.js";
+import { getPlanDurationMs } from "./subscriptionDuration.js";
 
 const router = express.Router();
-
-// Для боевого режима можно вынести в env (например, 30 дней),
-// Тестовые длительности: год = 60 минут, месяц = 7 минут.
-const TEST_YEAR_MS = 60 * 60 * 1000;
-const TEST_MONTH_MS = 7 * 60 * 1000;
 
 function normalizeSubscriptionRow(row) {
   return {
@@ -93,8 +89,10 @@ router.post("/activate", authMiddleware, async (req, res) => {
   try {
     // Храним реальный момент времени в UTC.
     // На фронте он уже форматируется как Europe/Moscow для отображения.
+    // Длительность берём из админ-настроек: действует только на новые оформления
+    // (у уже активных подписок expires_at не пересчитывается задним числом).
     const now = new Date();
-    const durationMs = plan === "year" ? TEST_YEAR_MS : TEST_MONTH_MS;
+    const durationMs = await getPlanDurationMs(plan);
     const expiresAt = new Date(now.getTime() + durationMs);
 
     // upsert по (user_id, sport_id)

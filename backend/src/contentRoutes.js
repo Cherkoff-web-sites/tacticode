@@ -3,7 +3,12 @@ import { query } from "./db.js";
 import { getDefaultPageContent } from "./contentDefaults.js";
 
 const router = express.Router();
-const ALLOWED_PAGES = new Set(["contacts", "subscription", "download"]);
+const ALLOWED_PAGES = new Set([
+  "contacts",
+  "subscription",
+  "download",
+  "subscription_durations",
+]);
 
 async function loadPageContent(pageKey) {
   const result = await query(

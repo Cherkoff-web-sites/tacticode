@@ -10,6 +10,7 @@ import {
   cloneContactsDefault,
   cloneDownloadDefault,
   cloneSubscriptionDefault,
+  cloneSubscriptionDurationsDefault,
 } from "../content/defaults";
 
 const mainText = "text-[16px] md:text-[20px] leading-[1.25] font-light";
@@ -47,6 +48,74 @@ function normalizeDownloadContent(content) {
     ...(content || {}),
     buttons: Array.isArray(content?.buttons) ? content.buttons : base.buttons,
   };
+}
+
+function normalizeSubscriptionDurationsContent(content) {
+  const base = cloneSubscriptionDurationsDefault();
+  const src = content && typeof content === "object" ? content : {};
+  const pick = (plan) => {
+    const raw = src[plan] || {};
+    const value = Number(raw.value);
+    return {
+      value: Number.isFinite(value) && value > 0 ? value : base[plan].value,
+      unit: String(raw.unit || "").toLowerCase() === "days" ? "days" : "minutes",
+    };
+  };
+  return {
+    month: pick("month"),
+    year: pick("year"),
+  };
+}
+
+function SubscriptionDurationsEditor({ form, setForm }) {
+  const setPlan = (plan, patch) => {
+    setForm((prev) => ({
+      ...prev,
+      [plan]: {
+        ...(prev[plan] || {}),
+        ...patch,
+      },
+    }));
+  };
+
+  const renderPlan = (plan, title) => (
+    <div className="rounded-[16px] bg-[#F8F8F8] p-[20px]">
+      <h3 className="m-0 mb-[16px] text-[20px] font-bold text-[#1A1A1A]">{title}</h3>
+      <div className="grid grid-cols-1 gap-[12px] md:grid-cols-[1fr_180px]">
+        <input
+          type="number"
+          min="1"
+          step="1"
+          className={adminInputClass}
+          placeholder="Число"
+          value={form[plan]?.value ?? ""}
+          onChange={(e) => setPlan(plan, { value: e.target.value })}
+        />
+        <select
+          className={adminInputClass}
+          value={form[plan]?.unit || "minutes"}
+          onChange={(e) => setPlan(plan, { unit: e.target.value })}
+        >
+          <option value="minutes">Минуты</option>
+          <option value="days">Дни</option>
+        </select>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-[24px]">
+      <p className={`${mainText} m-0 text-[#8D8D8D]`}>
+        Эти сроки применяются только к новым оформлениям. Уже активные подписки продолжают работать до своей
+        старой даты окончания.
+      </p>
+      {renderPlan("month", "Подписка на месяц")}
+      {renderPlan("year", "Подписка на год")}
+      <p className={`${mainText} m-0 text-[#8D8D8D]`}>
+        Пример: для теста поставьте месячную подписку на 7 минут, потом верните на 30 дней.
+      </p>
+    </div>
+  );
 }
 
 function formatBytes(bytes) {
@@ -461,6 +530,8 @@ export function AdminContentSection() {
           setForm({ ...cloneContactsDefault(), ...(payload.content || {}) });
         } else if (pageKey === "download") {
           setForm(normalizeDownloadContent(payload.content));
+        } else if (pageKey === "subscription_durations") {
+          setForm(normalizeSubscriptionDurationsContent(payload.content));
         } else {
           setForm({
             ...cloneSubscriptionDefault(),
@@ -490,8 +561,27 @@ export function AdminContentSection() {
     setError("");
     setSuccess("");
     try {
-      await apiSaveAdminPageContent(pageKey, form);
-      setSuccess("Сохранено. Обновите страницу сайта, чтобы увидеть изменения.");
+      const payload =
+        pageKey === "subscription_durations"
+          ? normalizeSubscriptionDurationsContent(form)
+          : form;
+      if (
+        pageKey === "subscription_durations" &&
+        (!Number(payload.month.value) || !Number(payload.year.value))
+      ) {
+        setError("Укажите положительное число для обоих планов");
+        setSaving(false);
+        return;
+      }
+      await apiSaveAdminPageContent(pageKey, payload);
+      if (pageKey === "subscription_durations") {
+        setForm(payload);
+      }
+      setSuccess(
+        pageKey === "subscription_durations"
+          ? "Сохранено. Новые оформления будут с этими сроками; уже активные подписки не меняются."
+          : "Сохранено. Обновите страницу сайта, чтобы увидеть изменения."
+      );
     } catch (err) {
       setError(err?.message || "Не удалось сохранить");
     } finally {
@@ -510,6 +600,8 @@ export function AdminContentSection() {
         setForm({ ...cloneContactsDefault(), ...(payload.content || {}) });
       } else if (pageKey === "download") {
         setForm(normalizeDownloadContent(payload.content));
+      } else if (pageKey === "subscription_durations") {
+        setForm(normalizeSubscriptionDurationsContent(payload.content));
       } else {
         setForm({
           ...cloneSubscriptionDefault(),
@@ -559,6 +651,12 @@ export function AdminContentSection() {
               Кнопки Windows/Mac, тексты и файлы для скачивания
             </p>
           </Link>
+          <Link to="/admin/content/subscription_durations" className={`${cardClass} no-underline text-inherit`}>
+            <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">Сроки подписок</p>
+            <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
+              Длительность месяца и года в минутах или днях для новых оформлений
+            </p>
+          </Link>
         </div>
       </div>
     );
@@ -572,7 +670,9 @@ export function AdminContentSection() {
             ? "Редактирование контактов"
             : pageKey === "download"
               ? "Редактирование модалки «Скачать»"
-              : "Редактирование подписки"}
+              : pageKey === "subscription_durations"
+                ? "Сроки подписок"
+                : "Редактирование подписки"}
         </h2>
         <button type="button" className={secondButtonClass} onClick={() => navigate("/admin/content")}>
           Назад к контенту
@@ -597,6 +697,8 @@ export function AdminContentSection() {
           <ContactsEditor form={form} setForm={setForm} />
         ) : pageKey === "download" ? (
           <DownloadEditor form={form} setForm={setForm} onError={setError} />
+        ) : pageKey === "subscription_durations" ? (
+          <SubscriptionDurationsEditor form={form} setForm={setForm} />
         ) : (
           <SubscriptionEditor form={form} setForm={setForm} />
         )}

@@ -5,6 +5,7 @@ import { normalizeNewsProps } from "./newsSeed.js";
 import { ALLOWED_PAGES, loadPageContent } from "./contentRoutes.js";
 import { getDefaultPageContent } from "./contentDefaults.js";
 import { downloadUpload, toPublicDownloadUrl } from "./uploadConfig.js";
+import { normalizeSubscriptionDurations } from "./subscriptionDuration.js";
 
 const router = express.Router();
 
@@ -569,9 +570,12 @@ router.put("/content/:pageKey", adminMiddleware, async (req, res) => {
     return res.status(404).json({ error: "Страница не найдена" });
   }
 
-  const content = req.body?.content;
+  let content = req.body?.content;
   if (!content || typeof content !== "object" || Array.isArray(content)) {
     return res.status(400).json({ error: "Некорректный контент" });
+  }
+  if (pageKey === "subscription_durations") {
+    content = normalizeSubscriptionDurations(content);
   }
 
   try {

@@ -88,6 +88,12 @@ export const DOWNLOAD_DEFAULT = {
   ],
 };
 
+/** Длительности планов для новых оформлений (уже активные не меняются). */
+export const SUBSCRIPTION_DURATIONS_DEFAULT = {
+  month: { value: 7, unit: "minutes" },
+  year: { value: 60, unit: "minutes" },
+};
+
 export function cloneContactsDefault() {
   return structuredClone(CONTACTS_DEFAULT);
 }
@@ -98,4 +104,8 @@ export function cloneSubscriptionDefault() {
 
 export function cloneDownloadDefault() {
   return structuredClone(DOWNLOAD_DEFAULT);
+}
+
+export function cloneSubscriptionDurationsDefault() {
+  return structuredClone(SUBSCRIPTION_DURATIONS_DEFAULT);
 }
