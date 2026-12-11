@@ -124,6 +124,8 @@ export function Modals() {
     setActiveModal,
     period,
     setPeriod,
+    subscriptionPlans,
+    loadSubscriptionPlans,
     deviceToRemove,
     setDeviceToRemove,
     removeDevice,
@@ -196,6 +198,31 @@ export function Modals() {
       cancelled = true;
     };
   }, [downloadModalOpen]);
+
+  useEffect(() => {
+    if (!activeModal) return undefined;
+    let cancelled = false;
+    loadSubscriptionPlans()
+      .then((plans) => {
+        if (cancelled) return;
+        const monthOn = plans?.monthEnabled !== false;
+        const yearOn = plans?.yearEnabled !== false;
+        setPeriod((prev) => {
+          if (prev === "month" && monthOn) return "month";
+          if (prev === "year" && yearOn) return "year";
+          if (monthOn) return "month";
+          if (yearOn) return "year";
+          return prev;
+        });
+      })
+      .catch(() => {
+        /* keep defaults */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when modal opens
+  }, [activeModal]);
 
   const handleCodeChange = (index, value) => {
     const digit = value.replace(/\D/g, "").slice(-1);
@@ -853,77 +880,91 @@ export function Modals() {
       >
         <p className="mb-[8px] text-[16px] md:text-[20px] leading-[1.25] font-light text-center md:text-left text-[#8D8D8D]">Выберите длительность подписки</p>
         <div className="flex flex-col gap-[20px] md:gap-[26px] h-full">
-          <div className="inline-flex justify-between gap-[48px] w-full md:w-auto md:self-start p-[8px] md:px-[20px] md:py-[12px] rounded-full bg-[#F8F8F8]">
-            <button
-              type="button"
-              className={`px-[16px] md:px-[20px] py-[8px] md:py-[12px] rounded-full border-none text-[16px] md:text-[20px] leading-[1.25] font-light cursor-pointer ${period === "year" ? "bg-[#D9E3F1]" : "bg-transparent"}`}
-              onClick={() => setPeriod("year")}
-            >
-              На год
-            </button>
-            <button
-              type="button"
-              className={`px-[16px] md:px-[20px] py-[8px] md:py-[12px] rounded-full border-none text-[16px] md:text-[20px] leading-[1.25] font-light cursor-pointer ${period === "month" ? "bg-[#D9E3F1]" : "bg-transparent"}`}
-              onClick={() => setPeriod("month")}
-            >
-              На месяц
-            </button>
-          </div>
-          <div className={`flex max-md:justify-center md:min-h-[96px] h-full ${subscriptionPricesVisibilityClass}`}>
-            {period === "year" ? (
-              <div className="flex flex-1 flex-col items-center md:items-start justify-center gap-[8px] md:gap-[16px] max-md:max-w-[242px]">
-                <div className="flex items-baseline max-md:justify-center gap-[16px] flex-wrap">
-                  <p className="h2 m-0 text-[#00459D]">
-                    3990&nbsp;р/год
-                  </p>
-                  <p className="text-[16px] md:text-[20px] leading-[1.25] font-light text-[#8D8D8D] line-through">5980&nbsp;р/год</p>
-                </div>
-
-                <div className="flex items-baseline max-md:justify-center gap-[16px] flex-wrap">
-                  <p className="h2 m-0 text-[#00459D]">
-                    322&nbsp;р/месяц
-                  </p>
-                  <p className="text-[16px] md:text-[20px] leading-[1.25] font-light text-[#8D8D8D] line-through">490&nbsp;р/месяц</p>
-                  <p className="text-[16px] md:text-[20px] leading-[1.25] font-bold md:font-light text-[#1A1A1A]">Выгода 32%</p>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-1 flex-col items-center md:items-start justify-center gap-[8px] md:gap-[16px] max-md:max-w-[242px]">
-                <p className="h2 m-0 text-[#00459D]">
-                  490&nbsp;р/месяц
-                </p>
-              </div>
-            )}
-          </div>
-          <div className="">
-            <p className="mb-[8px] text-[16px] md:text-[20px] leading-[1.25] font-light text-center md:text-left text-[#8D8D8D]">Выберите способ оплаты</p>
-            <div className="flex max-md:flex-col justify-between gap-[8px] md:gap-[24px]">
-              <button
-                type="button"
-                className={secondButtonClass}
-                onClick={() => {
-                  if (activeModal?.id) {
-                    activateSubscription({ subscriptionId: activeModal.id, period, method: "card" });
-                  }
-                  setActiveModal(null);
-                }}
-              >
-                Банковской картой
-              </button>
-              <button
-                type="button"
-                className={secondButtonClass}
-                onClick={() => {
-                  if (activeModal?.id) {
-                    activateSubscription({ subscriptionId: activeModal.id, period, method: "qr" });
-                  }
-                  setActiveModal(null);
-                }}
-              >
-                По QR-коду (СБП)
-              </button>
+          {subscriptionPlans.monthEnabled || subscriptionPlans.yearEnabled ? (
+            <div className="inline-flex justify-between gap-[48px] w-full md:w-auto md:self-start p-[8px] md:px-[20px] md:py-[12px] rounded-full bg-[#F8F8F8]">
+              {subscriptionPlans.yearEnabled && (
+                <button
+                  type="button"
+                  className={`px-[16px] md:px-[20px] py-[8px] md:py-[12px] rounded-full border-none text-[16px] md:text-[20px] leading-[1.25] font-light cursor-pointer ${period === "year" ? "bg-[#D9E3F1]" : "bg-transparent"}`}
+                  onClick={() => setPeriod("year")}
+                >
+                  На год
+                </button>
+              )}
+              {subscriptionPlans.monthEnabled && (
+                <button
+                  type="button"
+                  className={`px-[16px] md:px-[20px] py-[8px] md:py-[12px] rounded-full border-none text-[16px] md:text-[20px] leading-[1.25] font-light cursor-pointer ${period === "month" ? "bg-[#D9E3F1]" : "bg-transparent"}`}
+                  onClick={() => setPeriod("month")}
+                >
+                  На месяц
+                </button>
+              )}
             </div>
-          </div>
+          ) : (
+            <p className="m-0 text-[16px] md:text-[20px] leading-[1.25] font-light text-center md:text-left text-[#FF383C]">
+              Сейчас нет доступных вариантов подписки.
+            </p>
+          )}
+          {(subscriptionPlans.monthEnabled || subscriptionPlans.yearEnabled) && (
+            <div className={`flex max-md:justify-center md:min-h-[96px] h-full ${subscriptionPricesVisibilityClass}`}>
+              {period === "year" && subscriptionPlans.yearEnabled ? (
+                <div className="flex flex-1 flex-col items-center md:items-start justify-center gap-[8px] md:gap-[16px] max-md:max-w-[242px]">
+                  <div className="flex items-baseline max-md:justify-center gap-[16px] flex-wrap">
+                    <p className="h2 m-0 text-[#00459D]">
+                      3990&nbsp;р/год
+                    </p>
+                    <p className="text-[16px] md:text-[20px] leading-[1.25] font-light text-[#8D8D8D] line-through">5980&nbsp;р/год</p>
+                  </div>
+
+                  <div className="flex items-baseline max-md:justify-center gap-[16px] flex-wrap">
+                    <p className="h2 m-0 text-[#00459D]">
+                      322&nbsp;р/месяц
+                    </p>
+                    <p className="text-[16px] md:text-[20px] leading-[1.25] font-light text-[#8D8D8D] line-through">490&nbsp;р/месяц</p>
+                    <p className="text-[16px] md:text-[20px] leading-[1.25] font-bold md:font-light text-[#1A1A1A]">Выгода 32%</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-1 flex-col items-center md:items-start justify-center gap-[8px] md:gap-[16px] max-md:max-w-[242px]">
+                  <p className="h2 m-0 text-[#00459D]">
+                    490&nbsp;р/месяц
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+          {(subscriptionPlans.monthEnabled || subscriptionPlans.yearEnabled) && (
+            <div className="">
+              <p className="mb-[8px] text-[16px] md:text-[20px] leading-[1.25] font-light text-center md:text-left text-[#8D8D8D]">Выберите способ оплаты</p>
+              <div className="flex max-md:flex-col justify-between gap-[8px] md:gap-[24px]">
+                <button
+                  type="button"
+                  className={secondButtonClass}
+                  onClick={() => {
+                    if (activeModal?.id) {
+                      activateSubscription({ subscriptionId: activeModal.id, period, method: "card" });
+                    }
+                    setActiveModal(null);
+                  }}
+                >
+                  Банковской картой
+                </button>
+                <button
+                  type="button"
+                  className={secondButtonClass}
+                  onClick={() => {
+                    if (activeModal?.id) {
+                      activateSubscription({ subscriptionId: activeModal.id, period, method: "qr" });
+                    }
+                    setActiveModal(null);
+                  }}
+                >
+                  По QR-коду (СБП)
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </BaseModal>
 

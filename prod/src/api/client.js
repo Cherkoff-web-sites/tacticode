@@ -327,6 +327,14 @@ export async function apiActivateSubscription({ sportId, plan, method }) {
   });
 }
 
+export async function apiGetSubscriptionPlans() {
+  try {
+    return await request("/api/subscriptions/plans");
+  } catch {
+    return { monthEnabled: true, yearEnabled: true, demoEnabled: false };
+  }
+}
+
 export async function apiGetAdminUsers() {
   const data = await request("/api/admin/users");
   return data.users || [];
@@ -338,6 +346,18 @@ export async function apiGetAdminUserDetails(id) {
 
 export async function apiAdminDeleteUserDevice(userId, deviceId) {
   return request(`/api/admin/users/${userId}/devices/${deviceId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function apiAdminClearUserSubscriptions(userId) {
+  return request(`/api/admin/users/${userId}/subscriptions`, {
+    method: "DELETE",
+  });
+}
+
+export async function apiAdminDeleteUserSubscription(userId, subscriptionId) {
+  return request(`/api/admin/users/${userId}/subscriptions/${subscriptionId}`, {
     method: "DELETE",
   });
 }

@@ -315,6 +315,46 @@ router.delete("/users/:id/devices/:deviceId", adminMiddleware, async (req, res) 
   }
 });
 
+router.delete("/users/:id/subscriptions", adminMiddleware, async (req, res) => {
+  const userId = parseUserId(req.params.id);
+  if (!userId) {
+    return res.status(400).json({ error: "Некорректный идентификатор пользователя" });
+  }
+
+  try {
+    const result = await query("DELETE FROM subscriptions WHERE user_id = $1", [userId]);
+    return res.json({ ok: true, deleted: result.rowCount || 0 });
+  } catch (err) {
+    console.error(`DELETE /api/admin/users/${req.params.id}/subscriptions error:`, err);
+    return res.status(500).json({ error: "Ошибка сервера" });
+  }
+});
+
+router.delete("/users/:id/subscriptions/:subscriptionId", adminMiddleware, async (req, res) => {
+  const userId = parseUserId(req.params.id);
+  const subscriptionId = parseUserId(req.params.subscriptionId);
+  if (!userId || !subscriptionId) {
+    return res.status(400).json({ error: "Некорректный идентификатор" });
+  }
+
+  try {
+    const result = await query(
+      "DELETE FROM subscriptions WHERE id = $1 AND user_id = $2",
+      [subscriptionId, userId]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Подписка не найдена" });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error(
+      `DELETE /api/admin/users/${req.params.id}/subscriptions/${req.params.subscriptionId} error:`,
+      err
+    );
+    return res.status(500).json({ error: "Ошибка сервера" });
+  }
+});
+
 router.delete("/users/:id", adminMiddleware, async (req, res) => {
   const userId = parseUserId(req.params.id);
   if (!userId) {

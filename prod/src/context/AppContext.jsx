@@ -6,6 +6,8 @@ import {
   apiGetAdminUserDetails,
   apiGetAdminUsers,
   apiAdminDeleteUserDevice,
+  apiAdminClearUserSubscriptions,
+  apiAdminDeleteUserSubscription,
   apiGetMe,
   apiLogin,
   apiLogout,
@@ -16,6 +18,7 @@ import {
   apiUpdateMyPassword,
   apiGetSubscriptions,
   apiGetSubscriptionHistory,
+  apiGetSubscriptionPlans,
   apiActivateSubscription,
   apiGetNews,
 } from "../api/client";
@@ -38,6 +41,11 @@ export function AppProvider({ children }) {
   const [devices, setDevices] = useState([]);
   const [activeModal, setActiveModal] = useState(null);
   const [period, setPeriod] = useState("year");
+  const [subscriptionPlans, setSubscriptionPlans] = useState({
+    monthEnabled: true,
+    yearEnabled: true,
+    demoEnabled: false,
+  });
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -249,6 +257,16 @@ export function AppProvider({ children }) {
     return () => clearInterval(id);
   }, [subscriptions.length]);
 
+  const loadSubscriptionPlans = async () => {
+    const plans = await apiGetSubscriptionPlans();
+    setSubscriptionPlans({
+      monthEnabled: plans?.monthEnabled !== false,
+      yearEnabled: plans?.yearEnabled !== false,
+      demoEnabled: Boolean(plans?.demoEnabled),
+    });
+    return plans;
+  };
+
   const activateSubscription = async ({ subscriptionId, period, method }) => {
     try {
       const data = await apiActivateSubscription({
@@ -372,6 +390,20 @@ export function AppProvider({ children }) {
     return updatedDetails;
   };
 
+  const clearAdminUserSubscriptions = async (userId) => {
+    await apiAdminClearUserSubscriptions(userId);
+    const updatedDetails = await apiGetAdminUserDetails(userId);
+    await loadAdminUsers();
+    return updatedDetails;
+  };
+
+  const removeAdminUserSubscription = async (userId, subscriptionId) => {
+    await apiAdminDeleteUserSubscription(userId, subscriptionId);
+    const updatedDetails = await apiGetAdminUserDetails(userId);
+    await loadAdminUsers();
+    return updatedDetails;
+  };
+
   const removeAdminUser = async (id) => {
     await apiDeleteAdminUser(id);
     setAdminUsers((prev) => prev.filter((item) => item.id !== id));
@@ -421,6 +453,8 @@ export function AppProvider({ children }) {
     setActiveModal,
     period,
     setPeriod,
+    subscriptionPlans,
+    loadSubscriptionPlans,
     deviceToRemove,
     setDeviceToRemove,
     historyModalOpen,
@@ -447,6 +481,8 @@ export function AppProvider({ children }) {
     loadAdminUsers,
     getAdminUserDetails,
     removeAdminUserDevice,
+    clearAdminUserSubscriptions,
+    removeAdminUserSubscription,
     removeAdminUser,
     registerCurrentDevice,
     removeDevice,

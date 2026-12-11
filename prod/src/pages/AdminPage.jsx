@@ -198,6 +198,8 @@ export function AdminPage() {
     loadAdminUsers,
     getAdminUserDetails,
     removeAdminUserDevice,
+    clearAdminUserSubscriptions,
+    removeAdminUserSubscription,
     removeAdminUser,
     reloadNews,
   } = useApp();
@@ -215,6 +217,8 @@ export function AdminPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [activeActionUserId, setActiveActionUserId] = useState(null);
   const [deletingDeviceId, setDeletingDeviceId] = useState(null);
+  const [clearingSubscriptions, setClearingSubscriptions] = useState(false);
+  const [deletingSubscriptionId, setDeletingSubscriptionId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [subscriptionFilter, setSubscriptionFilter] = useState("all");
@@ -593,6 +597,39 @@ export function AdminPage() {
       setDetailError(err?.message || "Не удалось удалить устройство");
     } finally {
       setDeletingDeviceId(null);
+    }
+  };
+
+  const handleClearUserSubscriptions = async () => {
+    const userId = detailData?.user?.id;
+    if (!userId || !detailData?.subscriptions?.length) return;
+    if (!window.confirm("Обнулить все активные подписки этого пользователя?")) return;
+
+    setClearingSubscriptions(true);
+    setDetailError("");
+    try {
+      const updatedDetails = await clearAdminUserSubscriptions(userId);
+      setDetailData(updatedDetails);
+    } catch (err) {
+      setDetailError(err?.message || "Не удалось обнулить подписки");
+    } finally {
+      setClearingSubscriptions(false);
+    }
+  };
+
+  const handleDeleteUserSubscription = async (subscriptionId) => {
+    const userId = detailData?.user?.id;
+    if (!userId || !subscriptionId) return;
+
+    setDeletingSubscriptionId(subscriptionId);
+    setDetailError("");
+    try {
+      const updatedDetails = await removeAdminUserSubscription(userId, subscriptionId);
+      setDetailData(updatedDetails);
+    } catch (err) {
+      setDetailError(err?.message || "Не удалось удалить подписку");
+    } finally {
+      setDeletingSubscriptionId(null);
     }
   };
 
@@ -1215,24 +1252,48 @@ export function AdminPage() {
               </div>
 
               <div className="rounded-[16px] bg-[#F8F8F8] p-[24px]">
-                <h3 className="m-0 mb-[16px] text-[20px] leading-[1.25] font-bold text-[#1A1A1A]">
-                  Подписки
-                </h3>
+                <div className="mb-[16px] flex flex-col gap-[12px] md:flex-row md:items-center md:justify-between">
+                  <h3 className="m-0 text-[20px] leading-[1.25] font-bold text-[#1A1A1A]">
+                    Подписки
+                  </h3>
+                  {detailData.subscriptions.length > 0 && (
+                    <button
+                      type="button"
+                      className={smallActionButtonClass}
+                      disabled={clearingSubscriptions}
+                      onClick={handleClearUserSubscriptions}
+                    >
+                      {clearingSubscriptions ? "Обнуляем..." : "Обнулить все подписки"}
+                    </button>
+                  )}
+                </div>
                 <div className="flex flex-col gap-[12px]">
                   {detailData.subscriptions.length === 0 ? (
                     <p className={`${mainText} m-0 text-[#8D8D8D]`}>Подписок нет.</p>
                   ) : (
                     detailData.subscriptions.map((subscription) => (
                       <div key={subscription.dbId} className="rounded-[12px] bg-white p-[16px]">
-                        <p className={`${mainText} m-0 font-bold text-[#1A1A1A]`}>
-                          {getSubscriptionName(subscription.sportId)}
-                        </p>
-                        <p className={`${mainText} mt-[8px] mb-0 text-[#8D8D8D]`}>
-                          {getPlanLabel(subscription.plan)} | {getMethodLabel(subscription.method)}
-                        </p>
-                        <p className={`${mainText} mt-[8px] mb-0 text-[#1A1A1A]`}>
-                          С {formatDateTime(subscription.startedAt)} до {formatDateTime(subscription.expiresAt)}
-                        </p>
+                        <div className="flex flex-col gap-[12px] md:flex-row md:items-start md:justify-between">
+                          <div>
+                            <p className={`${mainText} m-0 font-bold text-[#1A1A1A]`}>
+                              {getSubscriptionName(subscription.sportId)}
+                            </p>
+                            <p className={`${mainText} mt-[8px] mb-0 text-[#8D8D8D]`}>
+                              {getPlanLabel(subscription.plan)} | {getMethodLabel(subscription.method)}
+                            </p>
+                            <p className={`${mainText} mt-[8px] mb-0 text-[#1A1A1A]`}>
+                              С {formatDateTime(subscription.startedAt)} до {formatDateTime(subscription.expiresAt)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className={smallActionButtonClass}
+                            disabled={deletingSubscriptionId === subscription.dbId}
+                            onClick={() => handleDeleteUserSubscription(subscription.dbId)}
+                          >
+                            {deletingSubscriptionId === subscription.dbId ? "Удаляем..." : "Обнулить"}
+                          </button>
+                        </div>
                       </div>
                     ))
                   )}

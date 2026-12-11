@@ -1,7 +1,11 @@
 import express from "express";
 import { query } from "./db.js";
 import { authMiddleware } from "./authRoutes.js";
-import { getPlanDurationMs } from "./subscriptionDuration.js";
+import {
+  computeExpiresAtForUser,
+  getSubscriptionDurationSettings,
+  isPlanEnabled,
+} from "./subscriptionDuration.js";
 
 const router = express.Router();
 
@@ -49,7 +53,20 @@ async function getHistoryForUser(userId) {
   return result.rows.map(normalizeHistoryRow);
 }
 
-// Получить все подписки текущего пользователя
+router.get("/plans", async (_req, res) => {
+  try {
+    const settings = await getSubscriptionDurationSettings();
+    return res.json({
+      monthEnabled: isPlanEnabled(settings, "month"),
+      yearEnabled: isPlanEnabled(settings, "year"),
+      demoEnabled: Boolean(settings.demoEnabled),
+    });
+  } catch (err) {
+    console.error("GET /api/subscriptions/plans error:", err);
+    return res.json({ monthEnabled: true, yearEnabled: true, demoEnabled: false });
+  }
+});
+
 router.get("/", authMiddleware, async (req, res) => {
   try {
     const subscriptions = await getSubscriptionsForUser(req.user.id);
@@ -70,7 +87,6 @@ router.get("/history", authMiddleware, async (req, res) => {
   }
 });
 
-// Активировать/обновить подписку
 router.post("/activate", authMiddleware, async (req, res) => {
   const { sportId, plan, method } = req.body || {};
 
@@ -87,15 +103,19 @@ router.post("/activate", authMiddleware, async (req, res) => {
   }
 
   try {
-    // Храним реальный момент времени в UTC.
-    // На фронте он уже форматируется как Europe/Moscow для отображения.
-    // Длительность берём из админ-настроек: действует только на новые оформления
-    // (у уже активных подписок expires_at не пересчитывается задним числом).
-    const now = new Date();
-    const durationMs = await getPlanDurationMs(plan);
-    const expiresAt = new Date(now.getTime() + durationMs);
+    const settings = await getSubscriptionDurationSettings();
+    if (!isPlanEnabled(settings, plan)) {
+      return res.status(400).json({ error: "Этот вариант подписки сейчас недоступен" });
+    }
 
-    // upsert по (user_id, sport_id)
+    const now = new Date();
+    const expiresAt = computeExpiresAtForUser({
+      plan,
+      user: req.user,
+      settings,
+      now,
+    });
+
     await query(
       `INSERT INTO subscriptions (user_id, sport_id, plan, method, started_at, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -128,4 +148,3 @@ router.post("/activate", authMiddleware, async (req, res) => {
 });
 
 export default router;
-

@@ -88,10 +88,16 @@ export const DOWNLOAD_DEFAULT = {
   ],
 };
 
-/** Длительности планов для НОВЫХ оформлений. Уже активные подписки не меняются. */
+/**
+ * Настройки планов:
+ * - enabled: показывать ли план пользователям
+ * - demoMinutes: личный тест супер-админа (только если demoEnabled=true и покупает админ)
+ * Обычные пользователи всегда получают календарный месяц/год.
+ */
 export const SUBSCRIPTION_DURATIONS_DEFAULT = {
-  month: { value: 7, unit: "minutes" },
-  year: { value: 60, unit: "minutes" },
+  demoEnabled: false,
+  month: { enabled: true, demoMinutes: 7 },
+  year: { enabled: true, demoMinutes: 60 },
 };
 
 export const PAGE_DEFAULTS = {

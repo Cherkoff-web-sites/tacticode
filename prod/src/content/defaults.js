@@ -88,10 +88,11 @@ export const DOWNLOAD_DEFAULT = {
   ],
 };
 
-/** Длительности планов для новых оформлений (уже активные не меняются). */
+/** Настройки планов: вкл/выкл + демо-минуты только для супер-админа. */
 export const SUBSCRIPTION_DURATIONS_DEFAULT = {
-  month: { value: 7, unit: "minutes" },
-  year: { value: 60, unit: "minutes" },
+  demoEnabled: false,
+  month: { enabled: true, demoMinutes: 7 },
+  year: { enabled: true, demoMinutes: 60 },
 };
 
 export function cloneContactsDefault() {

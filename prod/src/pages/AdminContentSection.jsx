@@ -55,13 +55,25 @@ function normalizeSubscriptionDurationsContent(content) {
   const src = content && typeof content === "object" ? content : {};
   const pick = (plan) => {
     const raw = src[plan] || {};
-    const value = Number(raw.value);
+    const legacyValue = Number(raw.value);
+    const legacyUnit = String(raw.unit || "").toLowerCase();
+    const legacyMinutes =
+      legacyUnit === "minutes" && Number.isFinite(legacyValue) && legacyValue > 0
+        ? Math.floor(legacyValue)
+        : legacyUnit === "days" && Number.isFinite(legacyValue) && legacyValue > 0
+          ? Math.floor(legacyValue) * 24 * 60
+          : null;
+    const demoMinutes = Number(raw.demoMinutes ?? legacyMinutes);
     return {
-      value: Number.isFinite(value) && value > 0 ? value : base[plan].value,
-      unit: String(raw.unit || "").toLowerCase() === "days" ? "days" : "minutes",
+      enabled: raw.enabled === undefined ? base[plan].enabled : Boolean(raw.enabled),
+      demoMinutes:
+        Number.isFinite(demoMinutes) && demoMinutes > 0
+          ? Math.floor(demoMinutes)
+          : base[plan].demoMinutes,
     };
   };
   return {
+    demoEnabled: src.demoEnabled === undefined ? base.demoEnabled : Boolean(src.demoEnabled),
     month: pick("month"),
     year: pick("year"),
   };
@@ -80,40 +92,58 @@ function SubscriptionDurationsEditor({ form, setForm }) {
 
   const renderPlan = (plan, title) => (
     <div className="rounded-[16px] bg-[#F8F8F8] p-[20px]">
-      <h3 className="m-0 mb-[16px] text-[20px] font-bold text-[#1A1A1A]">{title}</h3>
-      <div className="grid grid-cols-1 gap-[12px] md:grid-cols-[1fr_180px]">
-        <input
-          type="number"
-          min="1"
-          step="1"
-          className={adminInputClass}
-          placeholder="Число"
-          value={form[plan]?.value ?? ""}
-          onChange={(e) => setPlan(plan, { value: e.target.value })}
-        />
-        <select
-          className={adminInputClass}
-          value={form[plan]?.unit || "minutes"}
-          onChange={(e) => setPlan(plan, { unit: e.target.value })}
-        >
-          <option value="minutes">Минуты</option>
-          <option value="days">Дни</option>
-        </select>
+      <div className="mb-[16px] flex flex-col gap-[12px] md:flex-row md:items-center md:justify-between">
+        <h3 className="m-0 text-[20px] font-bold text-[#1A1A1A]">{title}</h3>
+        <label className="inline-flex items-center gap-[10px] cursor-pointer select-none">
+          <input
+            type="checkbox"
+            className="h-[18px] w-[18px] accent-[#00459D]"
+            checked={Boolean(form[plan]?.enabled)}
+            onChange={(e) => setPlan(plan, { enabled: e.target.checked })}
+          />
+          <span className={`${mainText} text-[#1A1A1A]`}>
+            {form[plan]?.enabled ? "Включена на сайте" : "Выключена на сайте"}
+          </span>
+        </label>
       </div>
+      <label className={`${mainText} mb-[8px] block text-[#8D8D8D]`}>
+        Демо-минуты (только для вашего теста)
+      </label>
+      <input
+        type="number"
+        min="1"
+        step="1"
+        className={adminInputClass}
+        placeholder="Минуты"
+        value={form[plan]?.demoMinutes ?? ""}
+        onChange={(e) => setPlan(plan, { demoMinutes: e.target.value })}
+      />
     </div>
   );
 
   return (
     <div className="flex flex-col gap-[24px]">
       <p className={`${mainText} m-0 text-[#8D8D8D]`}>
-        Эти сроки применяются только к новым оформлениям. Уже активные подписки продолжают работать до своей
-        старой даты окончания.
+        Обычные пользователи всегда получают календарный месяц или год (дата оформления + 1 месяц/год,
+        последний день включительно). Уже активные подписки не меняются.
       </p>
+      <div className="rounded-[16px] bg-[#F8F8F8] p-[20px]">
+        <label className="inline-flex items-center gap-[10px] cursor-pointer select-none">
+          <input
+            type="checkbox"
+            className="h-[18px] w-[18px] accent-[#00459D]"
+            checked={Boolean(form.demoEnabled)}
+            onChange={(e) => setForm((prev) => ({ ...prev, demoEnabled: e.target.checked }))}
+          />
+          <span className={`${mainText} text-[#1A1A1A]`}>Протестировать демо (минуты)</span>
+        </label>
+        <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
+          Влияет только на новые оформления под супер-админом. Остальные пользователи продолжают получать
+          календарные сроки.
+        </p>
+      </div>
       {renderPlan("month", "Подписка на месяц")}
       {renderPlan("year", "Подписка на год")}
-      <p className={`${mainText} m-0 text-[#8D8D8D]`}>
-        Пример: для теста поставьте месячную подписку на 7 минут, потом верните на 30 дней.
-      </p>
     </div>
   );
 }
@@ -567,9 +597,9 @@ export function AdminContentSection() {
           : form;
       if (
         pageKey === "subscription_durations" &&
-        (!Number(payload.month.value) || !Number(payload.year.value))
+        (!Number(payload.month.demoMinutes) || !Number(payload.year.demoMinutes))
       ) {
-        setError("Укажите положительное число для обоих планов");
+        setError("Укажите положительное число минут для демо обоих планов");
         setSaving(false);
         return;
       }
@@ -579,7 +609,7 @@ export function AdminContentSection() {
       }
       setSuccess(
         pageKey === "subscription_durations"
-          ? "Сохранено. Новые оформления будут с этими сроками; уже активные подписки не меняются."
+          ? "Сохранено. Выключенные планы скрыты на сайте; демо-минуты только для супер-админа."
           : "Сохранено. Обновите страницу сайта, чтобы увидеть изменения."
       );
     } catch (err) {
@@ -654,7 +684,7 @@ export function AdminContentSection() {
           <Link to="/admin/content/subscription_durations" className={`${cardClass} no-underline text-inherit`}>
             <p className="m-0 text-[24px] font-bold text-[#1A1A1A]">Сроки подписок</p>
             <p className={`${mainText} m-0 mt-[12px] text-[#8D8D8D]`}>
-              Длительность месяца и года в минутах или днях для новых оформлений
+              Вкл/выкл планов и личный демо-тест в минутах для супер-админа
             </p>
           </Link>
         </div>

@@ -1,52 +1,141 @@
 import { loadPageContent } from "./contentRoutes.js";
 import { getDefaultPageContent } from "./contentDefaults.js";
 
+const SUPER_ADMIN_ROLE = "super_admin";
+
 const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MOSCOW_OFFSET = "+03:00";
 
-/** Текущие тестовые значения из кода — fallback, если настройки битые. */
-const FALLBACK_MS = {
-  month: 7 * MINUTE_MS,
-  year: 60 * MINUTE_MS,
-};
-
-function normalizeUnit(unit) {
-  return String(unit || "").toLowerCase() === "days" ? "days" : "minutes";
+function toPositiveInt(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.floor(n);
 }
 
-export function durationEntryToMs(entry, fallbackMs) {
-  const value = Number(entry?.value);
-  const unit = normalizeUnit(entry?.unit);
-  if (!Number.isFinite(value) || value <= 0) return fallbackMs;
-  return unit === "days" ? value * DAY_MS : value * MINUTE_MS;
+function getMoscowYmd(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type) => Number(parts.find((part) => part.type === type)?.value || 0);
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+  };
+}
+
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function moscowMidnightUtc(year, month, day) {
+  const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T00:00:00${MOSCOW_OFFSET}`;
+  return new Date(iso);
+}
+
+/**
+ * Календарный срок: купили 26.11 → действует до 26.12 включительно,
+ * с 27.12 уже не действует. Аналогично для года.
+ * expiresAt = 00:00 МСК следующего дня после включительной даты окончания.
+ */
+export function computeCalendarExpiresAt(startDate, plan) {
+  const start = startDate instanceof Date ? startDate : new Date(startDate);
+  const { year, month, day } = getMoscowYmd(start);
+
+  let endYear = year;
+  let endMonth = month;
+  let endDay = day;
+
+  if (plan === "year") {
+    endYear += 1;
+  } else {
+    endMonth += 1;
+    if (endMonth > 12) {
+      endMonth = 1;
+      endYear += 1;
+    }
+  }
+
+  endDay = Math.min(endDay, daysInMonth(endYear, endMonth));
+
+  let expireYear = endYear;
+  let expireMonth = endMonth;
+  let expireDay = endDay + 1;
+  const dim = daysInMonth(expireYear, expireMonth);
+  if (expireDay > dim) {
+    expireDay = 1;
+    expireMonth += 1;
+    if (expireMonth > 12) {
+      expireMonth = 1;
+      expireYear += 1;
+    }
+  }
+
+  return moscowMidnightUtc(expireYear, expireMonth, expireDay);
 }
 
 export function normalizeSubscriptionDurations(content) {
   const defaults = getDefaultPageContent("subscription_durations");
   const src = content && typeof content === "object" ? content : {};
-  const month = src.month || {};
-  const year = src.year || {};
+
+  const pickPlan = (plan) => {
+    const raw = src[plan] || {};
+    const legacyValue = Number(raw.value);
+    const legacyUnit = String(raw.unit || "").toLowerCase();
+    const legacyMinutes =
+      legacyUnit === "minutes" && Number.isFinite(legacyValue) && legacyValue > 0
+        ? Math.floor(legacyValue)
+        : legacyUnit === "days" && Number.isFinite(legacyValue) && legacyValue > 0
+          ? Math.floor(legacyValue) * 24 * 60
+          : null;
+
+    return {
+      enabled: raw.enabled === undefined ? defaults[plan].enabled : Boolean(raw.enabled),
+      demoMinutes: toPositiveInt(
+        raw.demoMinutes ?? legacyMinutes,
+        defaults[plan].demoMinutes
+      ),
+    };
+  };
 
   return {
-    month: {
-      value: Number(month.value) > 0 ? Number(month.value) : defaults.month.value,
-      unit: normalizeUnit(month.unit || defaults.month.unit),
-    },
-    year: {
-      value: Number(year.value) > 0 ? Number(year.value) : defaults.year.value,
-      unit: normalizeUnit(year.unit || defaults.year.unit),
-    },
+    demoEnabled: src.demoEnabled === undefined ? defaults.demoEnabled : Boolean(src.demoEnabled),
+    month: pickPlan("month"),
+    year: pickPlan("year"),
   };
 }
 
-export async function getPlanDurationMs(plan) {
-  const key = plan === "year" ? "year" : "month";
+export async function getSubscriptionDurationSettings() {
   try {
     const payload = await loadPageContent("subscription_durations");
-    const normalized = normalizeSubscriptionDurations(payload?.content);
-    return durationEntryToMs(normalized[key], FALLBACK_MS[key]);
+    return normalizeSubscriptionDurations(payload?.content);
   } catch (err) {
-    console.error("getPlanDurationMs error:", err);
-    return FALLBACK_MS[key];
+    console.error("getSubscriptionDurationSettings error:", err);
+    return normalizeSubscriptionDurations(null);
   }
+}
+
+export function isPlanEnabled(settings, plan) {
+  const key = plan === "year" ? "year" : "month";
+  return Boolean(settings?.[key]?.enabled);
+}
+
+/**
+ * Для обычных пользователей — календарный месяц/год.
+ * Для супер-админа при включённом demoEnabled — личные демо-минуты.
+ */
+export function computeExpiresAtForUser({ plan, user, settings, now = new Date() }) {
+  const key = plan === "year" ? "year" : "month";
+  const useDemo =
+    user?.role === SUPER_ADMIN_ROLE && Boolean(settings?.demoEnabled);
+
+  if (useDemo) {
+    const minutes = toPositiveInt(settings?.[key]?.demoMinutes, key === "year" ? 60 : 7);
+    return new Date(now.getTime() + minutes * MINUTE_MS);
+  }
+
+  return computeCalendarExpiresAt(now, key);
 }
