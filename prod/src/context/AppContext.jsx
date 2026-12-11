@@ -23,6 +23,13 @@ import {
   apiGetNews,
 } from "../api/client";
 import { newsItems as fallbackNewsItems } from "../data";
+import {
+  consumePendingSubscriptionPurchase,
+  formatMoscowDateOnly,
+  formatRemainingDetails,
+  getLastInclusiveActiveDate,
+  savePendingSubscriptionPurchase,
+} from "../utils/subscriptionDisplay";
 
 const AppContext = createContext(null);
 
@@ -45,6 +52,8 @@ export function AppProvider({ children }) {
     monthEnabled: true,
     yearEnabled: true,
     demoEnabled: false,
+    monthDemoMinutes: 7,
+    yearDemoMinutes: 60,
   });
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [login, setLogin] = useState("");
@@ -180,7 +189,6 @@ export function AppProvider({ children }) {
     });
   }, [isLoggedIn, location.pathname]);
 
-  // Подписки: бесплатный период с тестовой длительностью (год = 60 минут, месяц = 7 минут)
   const enrichSubscription = (sub) => {
     if (!sub.startedAt || !sub.expiresAt) {
       return {
@@ -217,26 +225,19 @@ export function AppProvider({ children }) {
       status = "expired";
       details = "Подписка истекла";
     } else {
-      const remainingSeconds = Math.floor(remainingMs / 1000);
-      const mm = String(Math.floor(remainingSeconds / 60)).padStart(2, "0");
-      const ss = String(remainingSeconds % 60).padStart(2, "0");
-      details = `Осталось ${mm}:${ss}`;
-
+      details = formatRemainingDetails({
+        remainingMs,
+        totalMs,
+        expiresAt: sub.expiresAt,
+        now,
+      });
       const warningThresholdMs = totalMs * 0.15;
       status = remainingMs <= warningThresholdMs ? "warning" : "active";
     }
 
-    const formatter = new Intl.DateTimeFormat("ru-RU", {
-      timeZone: "Europe/Moscow",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
-    const sinceLabel = `Активна с ${formatter.format(startMs)}`;
-    const untilLabel = formatter.format(endMs);
+    const lastActive = getLastInclusiveActiveDate(endMs);
+    const sinceLabel = `Активна с ${formatMoscowDateOnly(startMs)}`;
+    const untilLabel = lastActive ? formatMoscowDateOnly(lastActive) : "";
 
     return {
       ...sub,
@@ -259,12 +260,65 @@ export function AppProvider({ children }) {
 
   const loadSubscriptionPlans = async () => {
     const plans = await apiGetSubscriptionPlans();
-    setSubscriptionPlans({
+    const next = {
       monthEnabled: plans?.monthEnabled !== false,
       yearEnabled: plans?.yearEnabled !== false,
       demoEnabled: Boolean(plans?.demoEnabled),
+      monthDemoMinutes: Number(plans?.monthDemoMinutes) > 0 ? Number(plans.monthDemoMinutes) : 7,
+      yearDemoMinutes: Number(plans?.yearDemoMinutes) > 0 ? Number(plans.yearDemoMinutes) : 60,
+    };
+    setSubscriptionPlans(next);
+    setPeriod((prev) => {
+      if (prev === "month" && next.monthEnabled) return "month";
+      if (prev === "year" && next.yearEnabled) return "year";
+      if (next.monthEnabled) return "month";
+      if (next.yearEnabled) return "year";
+      return prev;
     });
-    return plans;
+    return next;
+  };
+
+  useEffect(() => {
+    loadSubscriptionPlans().catch(() => {
+      /* keep defaults */
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const resumePendingSubscriptionPurchase = () => {
+    const pending = consumePendingSubscriptionPurchase();
+    if (!pending?.id) return false;
+    if (pending.period === "month" || pending.period === "year") {
+      setPeriod(pending.period);
+    }
+    setActiveModal({
+      id: pending.id,
+      title: pending.title || "",
+      mode: "buy",
+    });
+    return true;
+  };
+
+  const beginSubscriptionCheckout = ({ subscriptionId, title, period: selectedPeriod }) => {
+    const nextPeriod =
+      selectedPeriod === "month" || selectedPeriod === "year" ? selectedPeriod : period;
+    if (!isLoggedIn) {
+      savePendingSubscriptionPurchase({
+        id: subscriptionId,
+        title: title || "",
+        period: nextPeriod,
+      });
+      setPeriod(nextPeriod);
+      setLoginModalOpen(true);
+      return { needsAuth: true };
+    }
+    setPeriod(nextPeriod);
+    setActiveModal({
+      id: subscriptionId,
+      title: title || "",
+      mode: "buy",
+    });
+    return { needsAuth: false };
   };
 
   const activateSubscription = async ({ subscriptionId, period, method }) => {
@@ -336,7 +390,9 @@ export function AppProvider({ children }) {
 
       setLoginModalOpen(false);
       setPassword("");
-      navigate("/lk");
+      if (!resumePendingSubscriptionPurchase()) {
+        navigate("/lk");
+      }
     } catch (err) {
       if (err?.code === "SUPER_ADMIN_CODE_REQUIRED") {
         const adminEmail = String(err.email || login || "").trim().toLowerCase();
@@ -477,6 +533,8 @@ export function AppProvider({ children }) {
     downloadModalOpen,
     setDownloadModalOpen,
     activateSubscription,
+    beginSubscriptionCheckout,
+    resumePendingSubscriptionPurchase,
     loadAuthorizedData,
     loadAdminUsers,
     getAdminUserDetails,

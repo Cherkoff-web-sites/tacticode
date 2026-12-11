@@ -126,6 +126,7 @@ export function Modals() {
     setPeriod,
     subscriptionPlans,
     loadSubscriptionPlans,
+    resumePendingSubscriptionPurchase,
     deviceToRemove,
     setDeviceToRemove,
     removeDevice,
@@ -635,7 +636,9 @@ export function Modals() {
                 await loadAuthorizedData({ includeUser: true });
                 setCodeModalOpen(false);
                 setAuthMode("login");
-                navigate("/lk");
+                if (!resumePendingSubscriptionPurchase()) {
+                  navigate("/lk");
+                }
               } else if (codePurpose === "reset") {
                 await apiPasswordVerifyCode({ email: resetEmail, code });
                 setResetCode(code);
@@ -653,7 +656,9 @@ export function Modals() {
                 setCodeModalOpen(false);
                 setLoginModalOpen(false);
                 setPassword("");
-                navigate("/admin");
+                if (!resumePendingSubscriptionPurchase()) {
+                  navigate("/admin");
+                }
               } else {
                 setCodeError("Неизвестный тип кода");
               }
@@ -906,6 +911,17 @@ export function Modals() {
               Сейчас нет доступных вариантов подписки.
             </p>
           )}
+          {user?.role === "super_admin" &&
+            subscriptionPlans.demoEnabled &&
+            (subscriptionPlans.monthEnabled || subscriptionPlans.yearEnabled) && (
+              <p className="m-0 text-[16px] md:text-[20px] leading-[1.25] font-light text-center md:text-left text-[#00459D]">
+                Демо-тест для админа:{" "}
+                {period === "year"
+                  ? subscriptionPlans.yearDemoMinutes || 60
+                  : subscriptionPlans.monthDemoMinutes || 7}{" "}
+                мин.
+              </p>
+            )}
           {(subscriptionPlans.monthEnabled || subscriptionPlans.yearEnabled) && (
             <div className={`flex max-md:justify-center md:min-h-[96px] h-full ${subscriptionPricesVisibilityClass}`}>
               {period === "year" && subscriptionPlans.yearEnabled ? (

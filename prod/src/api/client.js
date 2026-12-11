@@ -331,7 +331,13 @@ export async function apiGetSubscriptionPlans() {
   try {
     return await request("/api/subscriptions/plans");
   } catch {
-    return { monthEnabled: true, yearEnabled: true, demoEnabled: false };
+    return {
+      monthEnabled: true,
+      yearEnabled: true,
+      demoEnabled: false,
+      monthDemoMinutes: 7,
+      yearDemoMinutes: 60,
+    };
   }
 }
 

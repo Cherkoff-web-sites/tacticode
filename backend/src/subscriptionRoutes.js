@@ -60,10 +60,18 @@ router.get("/plans", async (_req, res) => {
       monthEnabled: isPlanEnabled(settings, "month"),
       yearEnabled: isPlanEnabled(settings, "year"),
       demoEnabled: Boolean(settings.demoEnabled),
+      monthDemoMinutes: Number(settings.month?.demoMinutes) || 7,
+      yearDemoMinutes: Number(settings.year?.demoMinutes) || 60,
     });
   } catch (err) {
     console.error("GET /api/subscriptions/plans error:", err);
-    return res.json({ monthEnabled: true, yearEnabled: true, demoEnabled: false });
+    return res.json({
+      monthEnabled: true,
+      yearEnabled: true,
+      demoEnabled: false,
+      monthDemoMinutes: 7,
+      yearDemoMinutes: 60,
+    });
   }
 });
 
